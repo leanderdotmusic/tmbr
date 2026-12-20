@@ -2,26 +2,31 @@
 
 #include "BuildInfo.h"
 #include "PluginEditor.h"
+#include "Presets.h"
 
 namespace
 {
-// Identifier of the saved state. Bumped when the state format changes so
-// later versions can migrate old Ableton sets.
+// Root tag of the saved state. Bump kStateFormatVersion when the format
+// changes so later versions can migrate old Ableton sets.
 const juce::Identifier kStateId { "tmbrState" };
-constexpr int kStateFormatVersion = 1;
+constexpr int kStateFormatVersion = 2;
+
+// Natural log of amplitude -> dB.
+constexpr float kLnToDb = 8.68588963806504f;
 } // namespace
 
 TmbrAudioProcessor::TmbrAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      state_ (*this, nullptr, kStateId, tmbr::plugin::createParameterLayout()),
+      reader_ (state_)
 {
 }
 
 bool TmbrAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    // Mono->mono and stereo->stereo. Input and output must match because each
-    // channel gets its own engine; there is no up/down-mixing.
+    // Mono->mono and stereo->stereo: one engine per channel, no up/down-mix.
     const auto out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
         return false;
@@ -32,38 +37,106 @@ void TmbrAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sampleRate_.store (sampleRate);
     blockSize_.store (samplesPerBlock);
+    const auto params = reader_.read();
     for (auto& e : engines_)
+    {
+        e.setParams (params); // before prepare: starts at the current values, no fade from defaults
         e.prepare (static_cast<float> (sampleRate), samplesPerBlock);
+    }
 
-    // All engines share the same latency; report it for plugin delay compensation.
+    // All engines share the same latency (FFT length, ~43 ms) -> PDC.
     setLatencySamples (engines_[0].latencySamples());
+
+    const float binHz = static_cast<float> (sampleRate) / static_cast<float> (engines_[0].fftSize());
+    for (int i = 0; i < DisplayData::kPoints; ++i)
+        displayBin_[static_cast<size_t> (i)] = DisplayData::pointHz (i) / binHz;
+}
+
+double TmbrAudioProcessor::getTailLengthSeconds() const
+{
+    // After the input stops, one FFT frame is still being emitted.
+    const double sr = sampleRate_.load();
+    return sr > 0.0 ? engines_[0].latencySamples() / sr : 0.0;
 }
 
 void TmbrAudioProcessor::reset()
 {
-    // Called by hosts on transport jumps / before offline renders: clear state
-    // so the output is reproducible.
+    // Hosts call this on transport jumps and before offline renders:
+    // clear all state so the output is reproducible.
     for (auto& e : engines_)
         e.reset();
 }
 
-void TmbrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void TmbrAudioProcessor::runEngines (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept
 {
-    // Flush denormals to zero for this block (protects later recursive DSP
-    // from the large CPU penalty of denormal arithmetic).
+    // Denormals -> zero for this block (recursive smoothers would otherwise
+    // hit the slow denormal path on some CPUs).
     juce::ScopedNoDenormals noDenormals;
+
+    auto params = reader_.read();
+    if (forceBypass)
+        params.bypass = true;
 
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
     const int n = buffer.getNumSamples();
 
     for (int ch = 0; ch < juce::jmin (numIn, kMaxChannels); ++ch)
-        engines_[static_cast<size_t> (ch)].process (buffer.getReadPointer (ch), buffer.getWritePointer (ch), n);
-
-    // Any output channel without an input (should not happen with our layouts)
-    // is cleared instead of left with stale memory.
+    {
+        auto& e = engines_[static_cast<size_t> (ch)];
+        e.setParams (params);
+        e.process (buffer.getReadPointer (ch), buffer.getWritePointer (ch), n);
+    }
     for (int ch = numIn; ch < numOut; ++ch)
         buffer.clear (ch, 0, n);
+
+    publishDisplay();
+}
+
+void TmbrAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    runEngines (buffer, false);
+}
+
+void TmbrAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    // Host bypass without our bypass parameter: still run the engines (with
+    // bypass forced), so the dry signal keeps the reported latency and the
+    // switch is a click-free crossfade.
+    runEngines (buffer, true);
+}
+
+void TmbrAudioProcessor::publishDisplay() noexcept
+{
+    auto& e = engines_[0];
+    if (! e.isPrepared())
+        return;
+    const float* in = e.displayLogEnvelopeIn();
+    const float* out = e.displayLogEnvelopeOut();
+    const int last = e.numBins() - 1;
+    for (int i = 0; i < DisplayData::kPoints; ++i)
+    {
+        const float pos = juce::jlimit (0.0f, static_cast<float> (last), displayBin_[static_cast<size_t> (i)]);
+        const int k = juce::jmin (static_cast<int> (pos), last - 1);
+        const float f = pos - static_cast<float> (k);
+        display_.inDb[static_cast<size_t> (i)].store ((in[k] + f * (in[k + 1] - in[k])) * kLnToDb, std::memory_order_relaxed);
+        display_.outDb[static_cast<size_t> (i)].store ((out[k] + f * (out[k + 1] - out[k])) * kLnToDb, std::memory_order_relaxed);
+    }
+    const auto ring = e.currentRing();
+    display_.ringLowHz.store (ring.lowHz, std::memory_order_relaxed);
+    display_.ringHighHz.store (ring.lowHz * std::exp2 (ring.spanOctaves), std::memory_order_relaxed);
+    display_.rotateTurns.store (ring.rotateTurns, std::memory_order_relaxed);
+    display_.fold.store (ring.fold, std::memory_order_relaxed);
+
+    std::uint32_t hits = 0;
+    for (auto& eng : engines_)
+    {
+        hits += eng.limiterEngagedSamples();
+        eng.clearDiagnostics();
+    }
+    if (hits > 0)
+        display_.limiterHits.fetch_add (static_cast<int> (hits), std::memory_order_relaxed);
+    display_.generation.fetch_add (1, std::memory_order_release);
 }
 
 juce::AudioProcessorEditor* TmbrAudioProcessor::createEditor()
@@ -71,28 +144,57 @@ juce::AudioProcessorEditor* TmbrAudioProcessor::createEditor()
     return new TmbrAudioProcessorEditor (*this);
 }
 
+juce::AudioProcessorParameter* TmbrAudioProcessor::getBypassParameter() const
+{
+    return state_.getParameter (tmbr::plugin::kBypassId);
+}
+
+int TmbrAudioProcessor::getNumPrograms()
+{
+    return static_cast<int> (tmbr::plugin::kPresets.size());
+}
+
+const juce::String TmbrAudioProcessor::getProgramName (int index)
+{
+    if (index < 0 || index >= getNumPrograms())
+        return {};
+    return tmbr::plugin::kPresets[static_cast<size_t> (index)].name;
+}
+
+void TmbrAudioProcessor::setCurrentProgram (int index)
+{
+    if (index < 0 || index >= getNumPrograms())
+        return;
+    currentProgram_ = index;
+    const auto& p = tmbr::plugin::kPresets[static_cast<size_t> (index)];
+    const float values[] = { p.rotate, p.span, p.fold, p.drift, p.detail, p.low, p.mix };
+    for (int i = 0; i < static_cast<int> (tmbr::core::ParamId::Count); ++i)
+        if (auto* param = state_.getParameter (tmbr::core::kParamSpecs[i].id))
+            param->setValueNotifyingHost (param->convertTo0to1 (values[i]));
+}
+
 void TmbrAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    // Phase 1 has no parameters yet; we still write a versioned state so the
-    // Ableton-set round trip is exercised from the start.
-    juce::ValueTree state { kStateId };
-    state.setProperty ("formatVersion", kStateFormatVersion, nullptr);
-    state.setProperty ("pluginVersion", tmbr::build::kVersion, nullptr);
-    if (auto xml = state.createXml())
+    auto copy = state_.copyState();
+    copy.setProperty ("formatVersion", kStateFormatVersion, nullptr);
+    copy.setProperty ("pluginVersion", tmbr::build::kVersion, nullptr);
+    copy.setProperty ("program", currentProgram_, nullptr);
+    if (auto xml = copy.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void TmbrAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    // Unknown or corrupt state is ignored (plugin keeps its defaults) rather
-    // than crashing the host.
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-    {
-        const auto state = juce::ValueTree::fromXml (*xml);
-        if (! state.hasType (kStateId))
-            return;
-        // Nothing to restore in Phase 1.
-    }
+    // Unknown or corrupt state is ignored (defaults stay) instead of crashing
+    // the host. Phase-1 states (format 1) had no parameters: also ignored.
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr)
+        return;
+    auto tree = juce::ValueTree::fromXml (*xml);
+    if (! tree.hasType (kStateId) || static_cast<int> (tree.getProperty ("formatVersion", 0)) < 2)
+        return;
+    currentProgram_ = juce::jlimit (0, getNumPrograms() - 1, static_cast<int> (tree.getProperty ("program", 0)));
+    state_.replaceState (tree);
 }
 
 // Entry point JUCE uses to create the plugin instance.

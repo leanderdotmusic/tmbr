@@ -48,7 +48,9 @@ juce_add_plugin(tmbr
 target_sources(tmbr PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
-    src/TmbrLookAndFeel.cpp)
+    src/TmbrLookAndFeel.cpp
+    src/Parameters.cpp
+    src/EnvelopeDisplay.cpp)
 
 target_include_directories(tmbr PRIVATE
     src
