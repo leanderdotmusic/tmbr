@@ -309,7 +309,8 @@ TEST_CASE ("frame work is spread: a small host buffer never carries a whole fram
 {
     // The dropout bug of v0.2.0: all FFTs of a frame ran in one callback,
     // which at 96 kHz with 32-sample buffers exceeded the callback deadline.
-    // Now a frame is cut into slices (~2 FFTs each) spread over half a hop.
+    // Now a frame is cut into slices (~1 FFT each, 16 per frame) spread over
+    // half a hop: a 32-sample buffer carries at most 2 FFTs of work.
     for (float sr : { 44100.0f, 48000.0f, 88200.0f, 96000.0f })
     {
         const auto in = ts::voice (static_cast<int> (sr), sr);
@@ -320,8 +321,7 @@ TEST_CASE ("frame work is spread: a small host buffer never carries a whole fram
         for (size_t pos = 0; pos + 32 <= in.size(); pos += 32)
             e.process (in.data() + pos, out.data() + pos, 32);
         INFO ("sample rate " << sr);
-        CHECK (e.maxSlicesPerCall() <= 1);
-        // Whole-frame cost in the old design was 1 + 1 + 4 + 1 + 1 = 8 slices.
+        CHECK (e.maxSlicesPerCall() <= 2);
         CHECK (e.latencySamples() == e.fftSize() + e.hopSize());
     }
 }

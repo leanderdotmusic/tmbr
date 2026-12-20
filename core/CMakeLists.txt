@@ -6,7 +6,9 @@ add_library(tmbr_core STATIC
     src/Engine.cpp
     src/RealFft.cpp
     src/CepstralEnvelope.cpp
-    src/FormantRing.cpp)
+    src/FormantRing.cpp
+    src/FormantMembrane.cpp
+    src/MembraneEngine.cpp)
 
 target_include_directories(tmbr_core PUBLIC include)
 target_compile_features(tmbr_core PUBLIC cxx_std_17)

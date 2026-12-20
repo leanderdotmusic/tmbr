@@ -47,9 +47,8 @@ private:
     bool onPrepare() override;
     void onReset() noexcept override;
     void beginFrame() noexcept override;
-    int numSpectralSlices() const noexcept override { return frameIterations_ + 2; }
+    int numSpectralSlices() const noexcept override { return envelopeSliceCount (frameIterations_) + 2; }
     void spectralSlice (int index) noexcept override;
-    void finishFrame() noexcept;
 
     // --- modules ---
     FormantRing ringWarp_;
@@ -61,6 +60,7 @@ private:
     RingSettings ring_;
     int frameLifter_ = 0;     // DETAIL in samples, fixed for the frame in flight
     int frameIterations_ = 0; // true-envelope iterations of the frame in flight
+    int frameGainLifter_ = 0; // gain lifter length of the frame in flight (0 = off)
     // 4 true-envelope iterations: measured to halve the envelope flutter that
     // vibrato causes in boosted regions (3.7 -> 1.8 dB, docs/DSP_NOTES.md);
     // more iterations gained little. Time smoothing off: it reduced flutter

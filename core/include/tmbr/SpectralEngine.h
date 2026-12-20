@@ -12,7 +12,7 @@
 // With small host buffers at high sample rates this one callback misses its
 // deadline (measured: 331 % of the budget at 96 kHz / 32 samples, stereo),
 // and the host plays a dropout every hop. So the work of a frame is cut into
-// slices of at most ~2 FFTs, and the slices are spread evenly over the first
+// slices of about one FFT each, and the slices are spread evenly over the first
 // half of the following hop. The price is one extra hop of latency
 // (latencySamples() = N + hop). The schedule depends only on the sample
 // position, never on the block size, so the output is bit-identical for any
@@ -107,7 +107,7 @@ protected:
     // Start of a frame (once per hop, cheap): advance per-hop parameters.
     virtual void beginFrame() noexcept = 0;
     // Number of spectral slices for the current frame (>= 1), asked right
-    // after beginFrame(). Each slice should cost at most ~2 FFTs.
+    // after beginFrame(). Each slice should cost at most ~1 FFT.
     virtual int numSpectralSlices() const noexcept = 0;
     // Work on spec_ (packed spectrum of the windowed frame). The last slice
     // must leave the final output spectrum in spec_.
@@ -117,6 +117,11 @@ protected:
     // Hop length in seconds (for per-hop smoothing and modulation).
     float hopSeconds() const noexcept { return static_cast<float> (hopSize_) / sampleRate_; }
     Tap currentTap() const noexcept { return tap_; }
+    // Envelope analysis (true envelope) in one-FFT slices: spec_ -> logMag_,
+    // logEnv_. Slice count for a number of true-envelope iterations, and
+    // the slice itself (index 0 .. count-1).
+    static int envelopeSliceCount (int iterations) noexcept { return 2 + 2 * iterations; }
+    void envelopeSlice (int index, int lifter) noexcept;
     // Level match: compares frame energy before/after logGain_ and moves
     // logNorm_ towards the ratio (smoothed, limited). Call once per frame.
     void updateLevelMatch() noexcept;

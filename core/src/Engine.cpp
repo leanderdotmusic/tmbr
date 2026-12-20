@@ -103,40 +103,44 @@ void Engine::beginFrame() noexcept
     ring_.lowHz = smLow_.next();
     frameLifter_ = static_cast<int> (smDetail_.next() * 0.001f * sampleRate_ + 0.5f);
     frameIterations_ = trueEnvIterations_;
+    frameGainLifter_ = gainLifterRatio_ > 0.0f ? static_cast<int> (gainLifterRatio_ * static_cast<float> (frameLifter_) + 0.5f) : 0;
 }
 
 void Engine::spectralSlice (int index) noexcept
 {
-    // Slice 0: log magnitude + first smoothing (2 FFTs).
-    // Slices 1..iterations: one true-envelope iteration each (2 FFTs).
-    // Last slice: ring warp, gain lifter (2 FFTs), level match, apply.
-    if (index == 0)
-        envelope_.beginAnalysis (spec_.data(), frameLifter_, logMag_.data(), logEnv_.data());
-    else if (index <= frameIterations_)
-        envelope_.iterate (logMag_.data(), frameLifter_, logEnv_.data());
-    else
-        finishFrame();
-}
-
-void Engine::finishFrame() noexcept
-{
-    const int m = fftSize_ / 2;
-    if (envSmoothCoeff_ < 1.0f)
+    // Envelope slices (log magnitude, smoothing, true-envelope iterations),
+    // then: ring warp + start of the gain lifter, then end of the gain
+    // lifter + level match + apply. About one FFT per slice.
+    const int env = envelopeSliceCount (frameIterations_);
+    if (index < env)
     {
-        // Smooth across frames. The very first frame after reset is taken as
-        // is, so the smoother does not fade in from -inf.
-        for (int k = 0; k <= m; ++k)
-        {
-            float& sm = logEnvSmoothed_[static_cast<size_t> (k)];
-            sm = firstFrame_ ? logEnv_[static_cast<size_t> (k)] : sm + envSmoothCoeff_ * (logEnv_[static_cast<size_t> (k)] - sm);
-            logEnv_[static_cast<size_t> (k)] = sm;
-        }
+        envelopeSlice (index, frameLifter_);
+        return;
     }
-    firstFrame_ = false;
-    ringWarp_.computeLogGain (logEnv_.data(), ring_, logGain_.data());
-    if (gainLifterRatio_ > 0.0f)
-        envelope_.smooth (logGain_.data(), static_cast<int> (gainLifterRatio_ * static_cast<float> (frameLifter_) + 0.5f), logGain_.data());
 
+    const int m = fftSize_ / 2;
+    if (index == env)
+    {
+        if (envSmoothCoeff_ < 1.0f)
+        {
+            // Smooth across frames. The very first frame after reset is taken
+            // as is, so the smoother does not fade in from -inf.
+            for (int k = 0; k <= m; ++k)
+            {
+                float& sm = logEnvSmoothed_[static_cast<size_t> (k)];
+                sm = firstFrame_ ? logEnv_[static_cast<size_t> (k)] : sm + envSmoothCoeff_ * (logEnv_[static_cast<size_t> (k)] - sm);
+                logEnv_[static_cast<size_t> (k)] = sm;
+            }
+        }
+        firstFrame_ = false;
+        ringWarp_.computeLogGain (logEnv_.data(), ring_, logGain_.data());
+        if (frameGainLifter_ > 0)
+            envelope_.smoothBegin (logGain_.data(), frameGainLifter_);
+        return;
+    }
+
+    if (frameGainLifter_ > 0)
+        envelope_.smoothEnd (logGain_.data());
     updateLevelMatch();
     applyGainAndTaps();
 }

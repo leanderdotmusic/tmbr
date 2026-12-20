@@ -10,6 +10,7 @@
 
 #include "../tests/TestSignals.h"
 #include "tmbr/Engine.h"
+#include "tmbr/MembraneEngine.h"
 
 #include <algorithm>
 #include <chrono>
@@ -21,28 +22,39 @@ namespace
 namespace ts = tmbr::test;
 using Clock = std::chrono::steady_clock;
 
-tmbr::core::Params benchParams()
+// All features active, per concept.
+void configure (tmbr::core::Engine& e)
 {
     tmbr::core::Params p;
     p.rotate = 0.3f;
     p.fold = 50.0f;
-    p.drift = 50.0f; // all features active
-    return p;
+    p.drift = 50.0f;
+    e.setParams (p);
 }
 
-void averageLoad()
+void configure (tmbr::core::MembraneEngine& e)
+{
+    tmbr::core::MembraneParams p;
+    p.tension = 60.0f;
+    p.drive = 50.0f;
+    p.tilt = 0.3f;
+    e.setParams (p);
+}
+
+template <typename EngineType>
+void averageLoad (const char* name)
 {
     constexpr float kSeconds = 20.0f;
     constexpr int kBlock = 64;
-    std::printf ("Average load (mono, block %d)\n", kBlock);
+    std::printf ("%s: average load (mono, block %d)\n", name, kBlock);
     std::printf ("%-8s %-6s %-14s %-14s %-12s\n", "rate", "fft", "us per hop", "ns per sample", "load %");
     for (float sr : { 44100.0f, 48000.0f, 88200.0f, 96000.0f })
     {
         const int n = static_cast<int> (kSeconds * sr);
         const auto in = ts::voice (n, sr);
         std::vector<float> out (in.size());
-        tmbr::core::Engine e;
-        e.setParams (benchParams());
+        EngineType e;
+        configure (e);
         e.prepare (sr, kBlock);
         for (int pos = 0; pos + kBlock <= n / 10; pos += kBlock) // warm-up
             e.process (in.data() + pos, out.data() + pos, kBlock);
@@ -57,10 +69,11 @@ void averageLoad()
     }
 }
 
-void worstCallback()
+template <typename EngineType>
+void worstCallback (const char* name)
 {
     constexpr float kSeconds = 5.0f;
-    std::printf ("\nWorst callback (stereo = 2 engines per callback)\n");
+    std::printf ("\n%s: worst callback (stereo = 2 engines per callback)\n", name);
     std::printf ("%-8s %-7s %-12s %-12s %-12s %-10s\n", "rate", "buffer", "deadline us", "p99.9 us", "slowest us", "p99.9/budget");
     for (float sr : { 48000.0f, 96000.0f })
         for (int block : { 16, 32, 64, 128 })
@@ -68,10 +81,10 @@ void worstCallback()
             const int n = static_cast<int> (kSeconds * sr);
             const auto in = ts::voice (n, sr);
             std::vector<float> outL (in.size()), outR (in.size());
-            tmbr::core::Engine l, r;
+            EngineType l, r;
             for (auto* e : { &l, &r })
             {
-                e->setParams (benchParams());
+                configure (*e);
                 e->prepare (sr, block);
             }
             std::vector<double> times;
@@ -99,7 +112,10 @@ void worstCallback()
 
 int main()
 {
-    averageLoad();
-    worstCallback();
+    averageLoad<tmbr::core::Engine> ("Concept A (rotation)");
+    worstCallback<tmbr::core::Engine> ("Concept A (rotation)");
+    std::printf ("\n");
+    averageLoad<tmbr::core::MembraneEngine> ("Concept C (membrane)");
+    worstCallback<tmbr::core::MembraneEngine> ("Concept C (membrane)");
     return 0;
 }

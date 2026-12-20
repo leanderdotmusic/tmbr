@@ -28,9 +28,14 @@ bool CepstralEnvelope::prepare (IFft& fft)
 
 void CepstralEnvelope::analyse (const float* spectrum, int lifterLength, float* logMag, float* logEnv, int iterations) noexcept
 {
-    beginAnalysis (spectrum, lifterLength, logMag, logEnv);
+    computeLogMagnitude (spectrum, logMag);
+    smoothBegin (logMag, lifterLength);
+    smoothEnd (logEnv);
     for (int it = 0; it < iterations; ++it)
-        iterate (logMag, lifterLength, logEnv);
+    {
+        iterateBegin (logMag, logEnv, lifterLength);
+        smoothEnd (logEnv);
+    }
 }
 
 int CepstralEnvelope::clampLifter (int lifterLength) const noexcept
@@ -44,10 +49,9 @@ int CepstralEnvelope::clampLifter (int lifterLength) const noexcept
     return lifter;
 }
 
-void CepstralEnvelope::beginAnalysis (const float* spectrum, int lifterLength, float* logMag, float* logEnv) noexcept
+void CepstralEnvelope::computeLogMagnitude (const float* spectrum, float* logMag) const noexcept
 {
     const int m = n_ / 2;
-
     // Log magnitude, 0.5 * ln(power) = ln(|X|).
     logMag[0] = 0.5f * std::log (spectrum[0] * spectrum[0] + kPowerFloor);
     logMag[m] = 0.5f * std::log (spectrum[1] * spectrum[1] + kPowerFloor);
@@ -56,11 +60,9 @@ void CepstralEnvelope::beginAnalysis (const float* spectrum, int lifterLength, f
         const float re = spectrum[2 * k], im = spectrum[2 * k + 1];
         logMag[k] = 0.5f * std::log (re * re + im * im + kPowerFloor);
     }
-
-    smooth (logMag, clampLifter (lifterLength), logEnv);
 }
 
-void CepstralEnvelope::iterate (const float* logMag, int lifterLength, float* logEnv) noexcept
+void CepstralEnvelope::iterateBegin (const float* logMag, const float* logEnv, int lifterLength) noexcept
 {
     // True envelope: wherever the spectrum pokes above the current envelope,
     // raise the target to the spectrum and smooth again. Valleys between
@@ -68,12 +70,19 @@ void CepstralEnvelope::iterate (const float* logMag, int lifterLength, float* lo
     const int m = n_ / 2;
     for (int k = 0; k <= m; ++k)
         target_[static_cast<size_t> (k)] = logMag[k] > logEnv[k] ? logMag[k] : logEnv[k];
-    smooth (target_.data(), clampLifter (lifterLength), logEnv);
+    smoothBegin (target_.data(), clampLifter (lifterLength));
 }
 
 void CepstralEnvelope::smooth (const float* in, int lifter, float* out) noexcept
 {
+    smoothBegin (in, lifter);
+    smoothEnd (out);
+}
+
+void CepstralEnvelope::smoothBegin (const float* in, int lifter) noexcept
+{
     const int m = n_ / 2;
+    lifter = clampLifter (lifter);
 
     // 1. The log spectrum as a real, even spectrum (imaginary parts zero):
     //    its inverse FFT is the real cepstrum.
@@ -103,7 +112,11 @@ void CepstralEnvelope::smooth (const float* in, int lifter, float* out) noexcept
         cep_[static_cast<size_t> (n_ - q)] *= w;
     }
     cep_[static_cast<size_t> (m)] = 0.0f;
+}
 
+void CepstralEnvelope::smoothEnd (float* out) noexcept
+{
+    const int m = n_ / 2;
     // 4. Back to the frequency domain: the real parts are the smooth curve.
     fft_->forward (cep_.data(), packed_.data());
     out[0] = packed_[0];

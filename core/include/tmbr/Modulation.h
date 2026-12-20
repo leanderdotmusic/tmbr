@@ -75,6 +75,9 @@ public:
         return amount * kMaxDepthTurns * (x_ / kXRange);
     }
 
+    // Current attractor position, normalised to about -1..+1 (x component).
+    float position() const noexcept { return x_ / kXRange; }
+
 private:
     void step (float dt) noexcept
     {

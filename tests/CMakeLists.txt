@@ -14,7 +14,8 @@ add_executable(tmbr_tests
     test_main.cpp
     test_engine.cpp
     test_fft.cpp
-    test_modules.cpp)
+    test_modules.cpp
+    test_membrane.cpp)
 target_link_libraries(tmbr_tests PRIVATE tmbr_core doctest::doctest)
 
 add_test(NAME tmbr_core_tests COMMAND tmbr_tests)

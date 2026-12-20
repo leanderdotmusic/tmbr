@@ -32,12 +32,16 @@ public:
     //   harmonics' tops and much more stable when the pitch moves.
     void analyse (const float* spectrum, int lifterLength, float* logMag, float* logEnv, int iterations = 0) noexcept;
 
-    // analyse() in steps, so an engine can spread the work over several
-    // audio callbacks: beginAnalysis() = log magnitude + first smoothing,
-    // then iterate() once per true-envelope iteration. Same result as
-    // analyse() with the same number of iterations.
-    void beginAnalysis (const float* spectrum, int lifterLength, float* logMag, float* logEnv) noexcept;
-    void iterate (const float* logMag, int lifterLength, float* logEnv) noexcept;
+    // analyse() in half-steps of one FFT each, so an engine can spread the
+    // work over several audio callbacks. Same result as analyse():
+    //   computeLogMagnitude, smoothBegin(logMag), smoothEnd(logEnv),
+    //   then per true-envelope iteration: iterateBegin, smoothEnd(logEnv).
+    // smoothBegin/iterateBegin and smoothEnd must be called in pairs (the
+    // cepstrum in between is internal state).
+    void computeLogMagnitude (const float* spectrum, float* logMag) const noexcept;
+    void smoothBegin (const float* in, int lifter) noexcept; // inverse FFT + lifter
+    void smoothEnd (float* out) noexcept;                    // forward FFT
+    void iterateBegin (const float* logMag, const float* logEnv, int lifter) noexcept;
 
     // One cepstral smoothing pass on any curve over the bins (N/2+1 values):
     // removes all detail finer than ~1/lifter (in Hz terms: sampleRate/lifter).

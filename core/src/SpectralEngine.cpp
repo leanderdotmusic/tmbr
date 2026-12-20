@@ -320,6 +320,22 @@ void SpectralEngine::runSlice (int index) noexcept
         outAcc_[static_cast<size_t> (i)] += frame_[static_cast<size_t> (i)] * window_[static_cast<size_t> (i)] * kOlaScale;
 }
 
+void SpectralEngine::envelopeSlice (int index, int lifter) noexcept
+{
+    // Even slices start a cepstral smoothing (inverse FFT), odd slices finish
+    // it (forward FFT) into logEnv_. Slice 0 smooths the log magnitude, later
+    // even slices are true-envelope iterations.
+    if (index == 0)
+    {
+        envelope_.computeLogMagnitude (spec_.data(), logMag_.data());
+        envelope_.smoothBegin (logMag_.data(), lifter);
+    }
+    else if (index % 2 == 0)
+        envelope_.iterateBegin (logMag_.data(), logEnv_.data(), lifter);
+    else
+        envelope_.smoothEnd (logEnv_.data());
+}
+
 void SpectralEngine::updateLevelMatch() noexcept
 {
     const int m = fftSize_ / 2;
