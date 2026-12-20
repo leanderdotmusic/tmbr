@@ -11,12 +11,17 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # for clangd
 
 option(TMBR_BUILD_PLUGIN "Build the JUCE plugin (VST3/AU/Standalone)" ON)
 option(TMBR_BUILD_TESTS  "Build the core unit tests" ON)
+option(TMBR_BUILD_TOOLS  "Build the offline renderer and benchmark" ON)
 
 add_subdirectory(core)
 
 if(TMBR_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(TMBR_BUILD_TOOLS)
+    add_subdirectory(tools)
 endif()
 
 if(TMBR_BUILD_PLUGIN)
