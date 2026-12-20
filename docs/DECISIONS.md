@@ -6,8 +6,11 @@ Format: Was wurde entschieden, was wurde verworfen, warum. Neueste oben.
 
 ### D-007 Build in der Cloud statt auf deinem Mac
 - **Gewählt:** GitHub Actions (macOS-15-Runner, Apple Silicon) baut, testet,
-  signiert ad-hoc, validiert und paketiert. Ein Tag `vX.Y.Z` erzeugt ein
-  GitHub Release mit ZIP.
+  signiert ad-hoc, validiert und paketiert. Eine neue Version in
+  `CMakeLists.txt` plus `docs/release-notes/vX.Y.Z.md` auf `main` erzeugt
+  automatisch Tag und GitHub Release mit ZIP, wenn alle Prüfungen grün sind.
+  Tags pushe ich nicht selbst, weil der Proxy der Cloud-Session Tag-Pushes
+  blockiert.
 - **Verworfen:** Entwicklung direkt auf deinem Mac (Remote Control), weil du
   keinen Zugriff auf deinen Mac geben willst.
 - **Folge:** Ich sehe nie, was in deinem Ableton passiert. Alles, was über

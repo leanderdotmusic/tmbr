@@ -7,7 +7,8 @@ Dokumentation ist auf Deutsch, Code und Kommentare auf Englisch.
 
 ## Arbeitsweise
 - Arbeite in Phasen (siehe README / docs). Jede Phase endet mit einem
-  installierbaren Release (Tag `vX.Y.Z`, ZIP in GitHub Releases). Danach auf
+  installierbaren Release (Version erhöhen + Release-Notizen, CI erstellt
+  Tag `vX.Y.Z` und ZIP in GitHub Releases). Danach auf
   Feedback warten.
 - Der Nutzer gibt **keinen Zugriff auf seinen Mac**. Gebaut wird über GitHub
   Actions (`.github/workflows/build-macos.yml`). Der Nutzer lädt die ZIP und
@@ -80,7 +81,7 @@ Dokumentation ist auf Deutsch, Code und Kommentare auf Englisch.
 | Signieren | `scripts/sign.sh build/release/plugin/tmbr_artefacts/Release` |
 | Validieren | `scripts/validate.sh <artefacts> <logdir> <pluginval>` |
 | Paketieren | `scripts/package.sh build/release <logdir> dist` |
-| Release veröffentlichen | `docs/release-notes/vX.Y.Z.md` anlegen, Version in `CMakeLists.txt` setzen, `git tag vX.Y.Z && git push origin vX.Y.Z` |
+| Release veröffentlichen | Version in `CMakeLists.txt` erhöhen, `docs/release-notes/vX.Y.Z.md` anlegen, nach `main` pushen. Die CI erstellt Tag und Release, wenn alle Prüfungen grün sind. (Tag-Pushes blockiert der Proxy der Cloud-Session.) |
 | CI-Status | `gh run list -R leanderdotmusic/tmbr` |
 
 Linux-Container: Der Plugin-Code kompiliert mit den JUCE-Linux-Abhängigkeiten

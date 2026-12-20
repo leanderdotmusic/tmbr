@@ -35,7 +35,7 @@ flowchart LR
   P[Push] --> B[Build Universal] --> T[Unit-Tests] --> S[Ad-hoc-Signatur]
   S --> V[auval + pluginval] --> Z[ZIP]
   Z --> A[Workflow-Artefakt]
-  Z -->|nur bei Tag vX.Y.Z und allen Prüfungen grün| R[GitHub Release]
+  Z -->|neue Version + Release-Notizen, alle Prüfungen grün| R[GitHub Release]
 ```
 
 Die Prüfprotokolle liegen in jeder ZIP im Ordner `validation/`.
