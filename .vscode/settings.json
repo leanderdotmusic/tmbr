@@ -1,0 +1,8 @@
+{
+  "cmake.useCMakePresets": "always",
+  "cmake.configureOnOpen": false,
+  "C_Cpp.intelliSenseEngine": "disabled",
+  "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}/build/debug", "--header-insertion=never"],
+  "editor.formatOnSave": true,
+  "files.associations": { "*.h": "cpp" }
+}

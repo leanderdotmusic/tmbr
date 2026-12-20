@@ -1,0 +1,14 @@
+# Close to JUCE style, so plugin code and JUCE code read alike.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+BreakBeforeBraces: Allman
+SpaceBeforeParens: Always
+SpaceAfterCStyleCast: true
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+NamespaceIndentation: None
+AccessModifierOffset: -4
+SortIncludes: true
+IncludeBlocks: Preserve

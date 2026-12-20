@@ -1,0 +1,9 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Build + Install (Release)", "type": "shell", "command": "scripts/build_and_install.sh", "group": { "kind": "build", "isDefault": true }, "problemMatcher": ["$gcc"] },
+    { "label": "Configure Debug", "type": "shell", "command": "cmake --preset debug" },
+    { "label": "Build Debug", "type": "shell", "command": "cmake --build --preset debug", "dependsOn": "Configure Debug", "problemMatcher": ["$gcc"] },
+    { "label": "Core Tests", "type": "shell", "command": "cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only", "group": "test", "problemMatcher": ["$gcc"] }
+  ]
+}

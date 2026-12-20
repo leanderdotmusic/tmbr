@@ -1,0 +1,8 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    { "name": "Standalone (Debug)", "type": "lldb", "request": "launch", "program": "${workspaceFolder}/build/debug/plugin/tmbr_artefacts/Debug/Standalone/tmbr.app/Contents/MacOS/tmbr", "preLaunchTask": "Build Debug" },
+    { "name": "Core Tests (Debug)", "type": "lldb", "request": "launch", "program": "${workspaceFolder}/build/debug/tests/tmbr_tests", "preLaunchTask": "Build Debug" },
+    { "name": "Ableton Live (attach plugin debugger)", "type": "lldb", "request": "launch", "program": "/Applications/Ableton Live 11 Suite.app/Contents/MacOS/Live" }
+  ]
+}

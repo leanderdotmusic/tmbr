@@ -1,0 +1,6 @@
+# clangd reads compile flags from the active build. Run a configure first
+# (e.g. "cmake --preset debug"); CompilationDatabase points to it.
+CompileFlags:
+  CompilationDatabase: build/debug
+Diagnostics:
+  UnusedIncludes: Strict

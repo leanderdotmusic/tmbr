@@ -1,0 +1,11 @@
+build/
+build-*/
+dist/
+.cache/
+.DS_Store
+*.xcodeproj
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/extensions.json
