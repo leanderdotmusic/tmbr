@@ -1,0 +1,104 @@
+# Builds tmbr on a macOS runner, runs unit tests, signs ad-hoc, validates
+# with auval + pluginval, and packages a ZIP.
+#   - every push / manual run: ZIP as workflow artifact (needs GitHub login)
+#   - tag "v*" (e.g. v0.1.0): ZIP attached to a GitHub Release (public download)
+name: build-macos
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create releases on tags
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLUGINVAL_VERSION: v1.0.4
+
+jobs:
+  core-tests-linux:
+    # Fast check of the JUCE-free core (also proves it stays platform-neutral).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - run: cmake --preset core-only
+      - run: cmake --build --preset core-only
+      - run: ctest --preset core-only
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          cmake --version | head -1
+          xcodebuild -version
+
+      - name: Configure
+        run: cmake --preset release
+
+      - name: Build
+        run: cmake --build --preset release
+
+      - name: Unit tests
+        run: ctest --preset release
+
+      - name: Sign (ad-hoc)
+        id: sign
+        run: scripts/sign.sh build/release/plugin/tmbr_artefacts/Release
+
+      - name: Install pluginval
+        run: |
+          curl -sSL -o pluginval.zip \
+            "https://github.com/Tracktion/pluginval/releases/download/${PLUGINVAL_VERSION}/pluginval_macOS.zip"
+          unzip -q pluginval.zip -d "$RUNNER_TEMP/pluginval"
+
+      - name: Validate (auval + pluginval)
+        id: validate
+        run: |
+          scripts/validate.sh build/release/plugin/tmbr_artefacts/Release dist/validation \
+            "$RUNNER_TEMP/pluginval/pluginval.app/Contents/MacOS/pluginval"
+
+      - name: Package
+        # Packaged even if validation failed, so the logs can be inspected;
+        # a Release is only created when everything passed (see last step).
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
+        id: package
+        run: |
+          ZIP=$(scripts/package.sh build/release dist/validation dist | tail -1)
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$ZIP" .zip)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        if: always() && steps.package.outputs.zip != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.zip }}
+          if-no-files-found: error
+
+      - name: Upload validation logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: validation-logs
+          path: dist/validation
+
+      - name: GitHub Release (tags only, all checks passed)
+        if: ${{ success() && startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.package.outputs.zip }}" \
+            --title "tmbr $GITHUB_REF_NAME" \
+            --notes-file docs/release-notes/"$GITHUB_REF_NAME".md
