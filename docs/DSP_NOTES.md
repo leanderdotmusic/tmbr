@@ -5,9 +5,12 @@ Wirkung, bekannte Artefakte, Quellen. Zahlen mit **[gemessen]** stammen aus
 den Tests oder Tools in diesem Repo (Linux-Container, synthetische Signale).
 **[vermutet]** heißt: plausibel, aber nicht gemessen oder gehört.
 
-Stand: Phase 2 (v0.2.0), Konzept A „Formant-Rotation“.
+Stand: v0.3.0. Zwei Konzepte teilen sich denselben STFT-Rahmen
+(`SpectralEngine`): **Konzept A „Formant-Rotation“** (Plugin *tmbr*) und
+**Konzept C „Formant-Membran“** (Plugin *tmbr C*, ab Abschnitt
+[Konzept C](#konzept-c-formant-membran)).
 
-## Die Idee in einem Absatz
+## Konzept A: die Idee in einem Absatz
 
 Jeder Klang hat einen groben Umriss über seinem Spektrum, die **Hüllkurve**.
 Bei Stimme sind das die Formanten, also das, was ein „a“ von einem „i“
@@ -23,15 +26,17 @@ landen im Bass, Bassresonanzen in der Luft).
 ## Signalfluss pro Kanal
 
 ```
-Eingang → NaN-Guard → Ringpuffer → [alle N/4 Samples ein Frame:]
-   Hann-Fenster → FFT → Hüllkurve (True Envelope) → Ring-Warp = Gain pro Bin
-   → Gain glätten (Gain-Lifter) → Pegelangleich → Gain × Spektrum (Phase bleibt)
+Eingang → NaN-Guard → Ringpuffer → [alle N/4 Samples ein Frame, dessen Arbeit
+   in Scheiben über den nächsten halben Hop verteilt wird:]
+   Hann-Fenster → FFT → Hüllkurve (True Envelope)
+   → A: Ring-Warp + Gain-Lifter   |   C: Bänder → Membran → Gain
+   → Pegelangleich → Gain × Spektrum (Phase bleibt)
    → IFFT → Hann-Fenster → Overlap-Add
 → Mix mit trockenem, latenzgleichem Signal → Bypass-Überblendung
 → Sicherheitslimiter → Ausgangs-NaN-Prüfung → Ausgang
 ```
 
-## STFT-Rahmen (Engine)
+## STFT-Rahmen (`SpectralEngine`, für A und C gleich)
 
 **Zweck:** Das Signal in kurze, überlappende Stücke zerlegen, im
 Frequenzbereich bearbeiten und lückenlos wieder zusammensetzen.
@@ -44,13 +49,52 @@ Frequenzbereich bearbeiten und lückenlos wieder zusammensetzen.
   Bei dieser Überlappung summieren sich die quadrierten Hann-Fenster genau zu
   1,5. Darum wird mit 1/1,5 skaliert (`kOlaScale`). Ohne Bearbeitung kommt
   das Eingangssignal zurück.
-- **Latenz = N Samples** (2048 bei 48 kHz = 42,7 ms). Sie wird per PDC an
-  Ableton gemeldet. Der trockene Pfad wird um genau N verzögert, damit
-  Dry/Wet ohne Kammfilter mischt.
+- **Latenz = N + Hop Samples** (2560 bei 48 kHz = 53,3 ms; bis v0.2.0
+  waren es N = 42,7 ms). Sie wird per PDC an Ableton gemeldet. Der trockene
+  Pfad wird um genau diese Zeit verzögert, damit Dry/Wet ohne Kammfilter
+  mischt. Den zusätzlichen Hop braucht die Verteilung der Arbeit (nächster
+  Abschnitt).
 
 **Gemessen:** Neutrale Einstellung gegen das verzögerte Original:
 Differenz < −80 dB (Test). Die Latenz ist bei 44,1, 48 und 96 kHz
 sample-genau (Test). Mix 0 % und Bypass sind bitgenau (< −200 dB, Test).
+
+## Echtzeit-Planung: Arbeit in Scheiben (seit v0.3.0)
+
+**Problem (Fehler in v0.2.0):** Ein Frame kostet etwa 14 FFTs: Analyse,
+5 Glättungen à 2 FFTs für die True Envelope, 2 für den Gain-Lifter und die
+Synthese. In v0.2.0 lief all das in *einem* Audio-Callback, einmal pro Hop.
+Ableton gibt jedem Callback nur so viel Zeit, wie der Puffer lang ist
+(32 Samples bei 96 kHz = 333 µs). Bei hohen Sampleraten und kleinen Puffern
+reichte das nicht. Der Callback kam zu spät, und Ableton spielte einmal pro
+Hop eine Lücke. Das waren die „furzigen“ Geräusche bei 88,2/96 kHz.
+
+**Lösung:** Die Arbeit eines Frames wird in Scheiben von etwa **einer FFT**
+geschnitten. Die Scheiben werden gleichmäßig über die erste Hälfte des
+*nächsten* Hops verteilt (`kSliceSpreadFraction = 0.5`). Die zweite Hälfte
+ist Reserve. Der Zeitplan hängt nur von der Sample-Position ab, nie von der
+Puffergröße. Darum ist das Ergebnis bei jeder Puffergröße bitgleich
+(Test). Preis: ein Hop mehr Latenz (+10,7 ms).
+
+Außerdem werden jetzt auch Blöcke verarbeitet, die größer sind als beim
+Vorbereiten angekündigt. In v0.2.0 wurden solche Blöcke stummgeschaltet,
+falls ein Host sie geschickt hätte.
+
+**Gemessen** (`tmbr_bench`, Linux-Container, Stereo = 2 Engines pro Callback,
+Konzept A, 99,9-%-Perzentil der Callback-Dauer als Anteil der verfügbaren Zeit):
+
+| 96 kHz, Puffer | v0.2.0 | v0.3.0 |
+|---|---|---|
+| 16 Samples | 403 % | 47 % |
+| 32 Samples | 208 % | 35 % |
+| 64 Samples | 122 % | 23 % |
+| 128 Samples | 61 % | 28 % |
+
+Über 100 % heißt, der Callback ist zu spät, also Aussetzer. Bei 48 kHz lag
+v0.2.0 bei 16 Samples ebenfalls über 100 % (116 %), jetzt bei 15 %. Die
+Messung schwankt von Lauf zu Lauf um einige Prozentpunkte. Auf deinem
+M1 Max ist sie nicht gemessen. Dort ist die CPU pro Kern vermutlich ähnlich
+schnell oder schneller [vermutet].
 
 ## FFT (`IFft`, `RealFft`)
 
@@ -285,13 +329,153 @@ auf der Daisy ein FPU-Flag.
 
 ## CPU
 
-**Gemessen** (`tmbr_bench`, Linux-Container, x86-64, eine Engine = ein Kanal):
+**Gemessen** (`tmbr_bench`, Linux-Container, x86-64, eine Engine = ein Kanal,
+Durchschnitt):
 
-| Samplerate | N | µs pro Hop | Last |
-|---|---|---|---|
-| 44,1 kHz | 2048 | 159 | 1,4 % |
-| 48 kHz | 2048 | 159 | 1,5 % |
-| 96 kHz | 4096 | 317 | 3,0 % |
+| Samplerate | N | A: µs pro Hop | A: Last | C: µs pro Hop | C: Last |
+|---|---|---|---|---|---|
+| 44,1 kHz | 2048 | 162 | 1,4 % | 137 | 1,2 % |
+| 48 kHz | 2048 | 161 | 1,5 % | 138 | 1,3 % |
+| 88,2 kHz | 4096 | 327 | 2,8 % | 283 | 2,4 % |
+| 96 kHz | 4096 | 325 | 3,0 % | 283 | 2,7 % |
 
 Auf einem M1 Max nicht gemessen, vermutlich ähnlich oder niedriger
 [vermutet]. Daisy-Zahlen folgen in Phase 4.
+
+---
+
+# Konzept C: Formant-Membran
+
+## Die Idee in einem Absatz
+
+Die Hüllkurve formt den Ausgang nicht direkt. Sie **zieht an einer Membran**,
+die entlang der Frequenzachse liegt. Jedes Frequenzband ist eine Masse an
+einer Feder, die zur echten Hüllkurve hinzieht. Nachbarbänder sind mit
+Gummibändern verbunden, und Reibung bremst. Ausgegeben wird die Klangfarbe
+der Membran: Sie folgt der Stimme mit Trägheit, schießt über, schwingt nach
+und schickt Wellen die Frequenzachse entlang. Wo A eine *Verschiebung* der
+Klangfarbe ist, ist C ein *Zeitverhalten* der Klangfarbe. Bei gleichbleibenden
+Klängen passiert deshalb wenig (außer mit TENSION, TILT oder DRIVE). Die
+Tonhöhe bleibt wie bei A erhalten, weil nur Beträge geändert werden.
+
+## Formant-Membran (`FormantMembrane`)
+
+**Zweck:** Das physikalische Modell. 64 Bänder, jedes mit Position e (in dB)
+und Geschwindigkeit v.
+
+**Formeln in einfachen Worten** (pro Hop, für jedes Band i, x = Ziel):
+```
+Beschleunigung = Federhärte · (x_i − e_i)                Feder zum Ziel
+               + Kopplung · (e_links − 2·e_i + e_rechts)  Gummibänder zu den Nachbarn
+               − Reibung · v_i                            Dämpfung
+Federhärte     = ω₀² · (1 + DRIVE · ((x_i − e_i) / 12 dB)²)  nichtlineare Feder
+v_i ← v_i + Δt · Beschleunigung      (Reibung implizit gerechnet)
+e_i ← e_i + Δt · v_i
+```
+- ω₀ (Eigenfrequenz) kommt von MASS, die Kopplung von TENSION, die Reibung
+  (Dämpfungsgrad ζ) von DAMP.
+- **Stabilität:** Das Verfahren (semi-implizites Euler) explodiert, wenn
+  Δt·√(Federhärte + 4·Kopplung) ≥ 2 wird. Die Werte werden so begrenzt, dass
+  es höchstens 1,8 wird (`kStabilityLimit`). Die Reibung wird implizit
+  gerechnet und ist damit bei jeder Stärke stabil. Zusätzlich darf kein Band
+  mehr als 48 dB von seinem Ziel abweichen (`kMaxDeviationDb`), und es gibt
+  eine NaN-Prüfung.
+- Freie Enden: Am untersten und obersten Band fehlt ein Nachbar. Er zählt
+  dann als gleich hoch wie das Band selbst.
+
+**Gemessen (Tests):**
+- Auf einem konstanten Ziel bleibt die Membran exakt in Ruhe.
+- Ein Sprung von 12 dB bei ζ = 0,05 schießt um mehr als 6 dB über. Bei ζ = 2
+  gibt es kein Überschwingen, nur Verzögerung.
+- 16-fache Eigenfrequenz ergibt bei kritischer Dämpfung mehr als 8-fach
+  schnelleres Folgen.
+- Ohne Kopplung bewegen sich Nachbarbänder nicht. Mit Kopplung (40 rad/s)
+  bewegt sich ein Band 8 Bänder (~1,1 Oktaven) entfernt um mehr als 0,5 dB.
+- Bei allen Kombinationen aus Eigenfrequenz 0–1000 Hz, Kopplung 0–10⁶,
+  ζ 0–50 und DRIVE 1, mit wilden Zielsprüngen (±60 dB), bleibt alles endlich
+  und innerhalb von 48 dB.
+
+**Quellen / Verwandtes:**
+- Masse-Feder-Modelle aus der Physical-Modeling-Synthese: C. Cadoz,
+  A. Luciani, J.-L. Florens, „CORDIS-ANIMA: A Modeling and Simulation System
+  for Sound and Image Synthesis“, Computer Music Journal 17(1), 1993.
+- Semi-implizites (symplektisches) Euler-Verfahren: Standard-Lehrbuchwissen
+  der numerischen Mechanik, z. B. E. Hairer, C. Lubich, G. Wanner, „Geometric
+  Numerical Integration“, Springer.
+- Einen direkten Vorgänger (Membran auf der Frequenzachse der Hüllkurve)
+  kenne ich nicht. Ausschließen kann ich ihn nicht.
+
+## Membran-Engine (`MembraneEngine`)
+
+**Zweck:** Verbindet Hüllkurve, Membran und Ausgang.
+
+**Ablauf pro Frame:**
+1. **Hüllkurve** wie bei A (True Envelope, 4 Iterationen), aber mit festem
+   DETAIL von 2,5 ms (`kDetailSeconds`). Ein siebter Regler war nicht frei.
+2. **64 Bänder**, logarithmisch von 40 Hz bis 16 kHz, also etwa 7,3 Bänder
+   pro Oktave (`kLowestBandHz`, `kHighestBandHz`). Breite Bänder mitteln über
+   ihre FFT-Bins, schmale (im Bass) lesen den Wert in der Bandmitte.
+3. **Nur die Form, nicht die Lautstärke:** Vom Bandverlauf (in dB) wird der
+   Mittelwert abgezogen. Die Membran sieht also nur die *Form* der
+   Klangfarbe. Ohne diesen Schritt würde die träge Membran jeden Einsatz nach
+   einer Pause erst „hochfahren“, und jeder Anschlag wäre um bis zu 36 dB
+   leiser. So bleiben Lautstärke und Transienten unmittelbar.
+4. **Ziel der Membran** = Form, um TILT Oktaven verschoben, plus bei DRIVE
+   eine langsame Welligkeit: 1,5 Perioden über den ganzen Bandbereich, bis
+   ±6 dB, deren Stärke ein Lorenz-Attraktor unregelmäßig an- und
+   abschwellen lässt (`kSelfDriveDb`, `kRippleCycles`).
+5. **Ein Membran-Schritt** (Δt = Hop ≈ 10,7 ms).
+6. **Gain pro Band** = DEPTH × (Membran − Form). Bei DEPTH 100 % hat der
+   Ausgang die Form der Membran, bei 0 ist er neutral.
+7. Auf die FFT-Bins interpoliert (linear auf der Bandachse), auf +24/−36 dB
+   begrenzt, dann Pegelangleich und Anwendung wie bei A.
+
+**Parameter-Abbildung** (Einzelheiten in [PARAMETERS.md](PARAMETERS.md)):
+- MASS 0–100 % → Eigenfrequenz 12 Hz bis 0,3 Hz (logarithmisch).
+- TENSION 0–100 % → Kopplung 0–60 rad/s (quadratisch). 60 rad/s entspricht
+  etwa 8 Oktaven pro Sekunde Wellengeschwindigkeit.
+- DAMP 0–100 % → Dämpfungsgrad ζ 0,03 bis 2 (logarithmisch). 1 heißt kritisch
+  gedämpft (kein Überschwingen).
+- DRIVE 0–100 % → nichtlineare Feder plus Eigenantrieb.
+
+**Gemessen (Tests):**
+- DEPTH 0 ist neutral (< −80 dB), auch bei DRIVE 100 %.
+- Stille bleibt Stille, auch bei Extremwerten. Feindliche Eingänge (NaN, Inf,
+  1e30) ergeben nur endliche Werte ≤ 1,0.
+- Pegel ohne Limiter bei Extremwerten: zwischen −24 und +12 dB (Stimme,
+  Drums, Rauschen).
+- Tonhöhe bleibt erhalten (±2 %, bei Standard- und Extremwerten).
+- TILT +1 Oktave verschiebt einen Formanten bei 500 Hz auf das Doppelte
+  (±10 %).
+- **Gedächtnis:** Nach einem Wechsel von einem 500-Hz- zu einem
+  2,5-kHz-Formanten hält eine schwere Membran (MASS 85, DAMP 60) den alten
+  Formanten im Zeitraum 50–250 ms nach dem Wechsel **30 dB** stärker als das
+  Eingangssignal. Eine leichte, stark gedämpfte Membran (MASS 0, DAMP 100)
+  hält ihn nur **2,4 dB** stärker.
+- Bitgleich bei Puffergrößen 1, 37 und 4096.
+
+**Im Spektrogramm gesehen** (Renderings mit `tmbr_render ... engine=c`):
+- Vokalwechsel: Der neue Formant kommt verzögert. Bei wenig Dämpfung pendeln
+  alter und neuer Formant mehrmals hin und her.
+- Hohe TENSION: Die Bewegung breitet sich über die Frequenzachse aus.
+- Drums: Die Kick hinterlässt einen tonalen „Klangfarben-Nachhall“. Das
+  Vor-Echo liegt bei −60 bis −73 dB unter dem Schlag (mit A: −31 bis −56 dB).
+- DRIVE 100 %: deutliche, unruhige Eigenbewegung auch bei gehaltenen Vokalen,
+  mit schnellem „Pumpen“ in einzelnen Bändern.
+
+**Bekannte und vermutete Artefakte:**
+- **Anschläge mit neuer Klangfarbe werden gedämpft:** Wo die Membran noch
+  nicht angekommen ist, senkt der Gain bis zu 36 dB ab. Ein „s“ nach einem
+  Vokal kommt dadurch erst verzögert durch. Das ist der Effekt, kann aber
+  Konsonanten verschlucken [im Spektrogramm gesehen, Hörwirkung vermutet].
+- **Rauschanhebung im Nachklang:** Nach einem Schlag hebt die Membran das
+  Rauschen und den Hall in den Bändern des Schlags an (bis +24 dB). Bei
+  echtem Material kann das zischen [vermutet].
+- **Pegelangleich gegen Nachhall:** Der Pegelangleich (100 ms) gleicht einen
+  Teil des Klangfarben-Nachhalls wieder aus. Ob das stört, ist eine offene
+  Frage an deine Ohren.
+- **Rauigkeit bei leichter, schwingender Membran:** Die Membran wird nur alle
+  10,7 ms aktualisiert. Schnelle Schwingungen der Membran können als
+  Rauigkeit hörbar werden [vermutet].
+- **Wenig Wirkung auf statische Klänge:** ohne TENSION, TILT oder DRIVE ist
+  das prinzipbedingt.

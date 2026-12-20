@@ -2,6 +2,90 @@
 
 Format: Was wurde entschieden, was wurde verworfen, warum. Neueste oben.
 
+## v0.3.0 (zweiter Entwurf: Konzept C)
+
+### D-024 Zweites Plugin „tmbr C“ statt Umschalter
+- **Gewählt:** Ein eigenes Plugin mit den Codes `Lndr`/`Tmbc` und der Bundle-ID
+  `com.leanderdotmusic.tmbrc`. Es wird aus denselben Quellen gebaut, eine
+  Compile-Zeit-Option (`TMBR_FLAVOR_MEMBRANE`) wählt Engine, Regler und Presets.
+- **Verworfen:** ein Konzept-Umschalter in tmbr. Dann hätte ein Plugin zwei
+  völlig verschiedene Parametersätze, und gespeicherte Sets würden beim
+  Umschalten unverständlich.
+- So kannst du A und C auf zwei Spuren direkt vergleichen. tmbr (A) behält
+  seine Codes, alte Sets laden unverändert.
+
+### D-023 „Flavor“-Schicht im Plugin
+- `plugin/src/FlavorA.h` und `FlavorC.h` enthalten alles, was sich zwischen
+  den Plugins unterscheidet: Engine-Typ, Parameterliste, Tooltips, Presets,
+  Beschriftung der Grafik. UI, Zustand, Stereo und Limiter sind gemeinsam.
+- Grund: Die GUI soll laut deinem Wunsch gleich bleiben. Ein Fehler, der in
+  einer Variante behoben wird, ist so auch in der anderen behoben.
+
+### D-022 Gemeinsame Basisklasse `SpectralEngine`
+- STFT, Dry-Delay, Mix, Bypass, Limiter, Abhörpunkte und die Arbeitsplanung
+  (D-019) liegen in einer Basisklasse. A (`Engine`) und C (`MembraneEngine`)
+  liefern nur die eigentliche Spektralbearbeitung.
+- Für die Daisy heißt das: Später wird genau eine Variante gebaut, die
+  Basis ist dieselbe.
+
+### D-021 Konzept C: Gestaltungsentscheidungen
+- **Nur die Form bekommt Trägheit.** Der Mittelwert über alle Bänder wird vor
+  der Membran abgezogen. Sonst würde die Membran auch die Lautstärke
+  verschleppen, und das klänge wie ein langsamer Kompressor, nicht wie
+  Klangfarbe.
+- **64 logarithmische Bänder von 40 Hz bis 16 kHz.** Das sind etwa 6,6 Bänder
+  pro Oktave. Feiner kostet Rechenzeit ohne hörbaren Vorteil (vermutet),
+  gröber verwischt Formanten.
+- **DETAIL fest bei 2,5 ms** (Standard aus A). Damit bleiben sechs Regler für
+  das Verhalten der Membran frei.
+- **Abbildungen:** MASS logarithmisch auf Eigenfrequenz 12 … 0,3 Hz,
+  TENSION quadratisch auf 0 … 60 rad/s, DAMP logarithmisch auf
+  Dämpfungsgrad 0,03 … 2. Logarithmisch, weil das Ohr Zeiten im Verhältnis
+  wahrnimmt, nicht in Differenzen.
+- **Pegelangleich bleibt** (wie A, ±12 dB, 100 ms).
+- **DEPTH-Standard 100 %**, daher ist „Init“ nicht neutral. Der neutrale
+  Vergleich ist das eigene Preset „Neutral (Depth 0)“.
+- **Nachfrage an dich:** ob der Standard wirklich 100 % sein soll, steht im
+  Listening Guide.
+
+### D-020 Membran: implizite Dämpfung und Stabilitätsgrenze
+- Integration mit semi-implizitem Euler, die Dämpfung wird implizit
+  gerechnet. So kann hohe Dämpfung nie aufschwingen.
+- Die Schrittweite wird pro Frame so begrenzt, dass dt·√(k + 4·w²) ≤ 1,8
+  (Grenze 2 mit Reserve). Die Feder bekommt höchstens die Hälfte davon, der
+  Rest bleibt für die Kopplung.
+- Die Auslenkung wird zusätzlich auf ±48 dB begrenzt. Das Plugin kann damit
+  bei keiner Reglerstellung explodieren (Test „never explodes“).
+
+### D-019 Rechenarbeit in Scheiben, Latenz + 1 Hop
+- **Problem (dein Bericht):** „furzige“ Geräusche bei 88,2/96 kHz ab 32
+  Samples Puffer. **Ursache, gemessen:** Die ganze Arbeit eines Frames fiel
+  in einen einzigen Audio-Callback. Bei 96 kHz und 32 Samples brauchte dieser
+  Callback 208 % der verfügbaren Zeit (p99,9), obwohl die Durchschnittslast
+  nur 3 % war. Der Mac verpasste also regelmäßig die Deadline.
+- **Lösung:** Die Arbeit wird in Scheiben von etwa einer FFT zerlegt und über
+  die erste Hälfte des nächsten Hops verteilt. Ein Callback trägt höchstens
+  zwei Scheiben (getestet bei 44,1 bis 96 kHz und 32 Samples).
+- **Preis:** Der Ausgang kommt einen Hop später. Die Latenz steigt von N auf
+  N + Hop (2560 Samples, etwa 53 ms bei 48 kHz). Ableton gleicht das aus.
+- **Verworfen:** ein Hintergrund-Thread. Er bräuchte Synchronisation, wäre
+  nicht deterministisch beim Offline-Export und auf der Daisy nicht
+  vorhanden.
+- Der Plan hängt nur von der Samplezahl seit Frame-Beginn ab, nicht von der
+  Puffergröße. Der Ausgang ist deshalb bei jeder Puffergröße bitgleich
+  (getestet mit 1, 37 und 4096).
+
+### D-018 Größere Blöcke als angekündigt werden verarbeitet
+- Manche Hosts schicken einmal einen größeren Block als in `prepare()`
+  angekündigt. Bisher wurde dann Stille ausgegeben. Jetzt wird normal
+  verarbeitet, weil der Kern intern ohnehin pro Sample plant und nichts
+  dafür allokiert.
+
+### D-017 Konzept C als Hörentwurf, nicht als Ersatz
+- Auf deinen Wunsch („grobe Charakteristika anhand von Sound begreifen“).
+  A bleibt unverändert, C kommt dazu. Nach deinem Feedback wird entschieden,
+  ob eines wegfällt, beide bleiben oder Ideen kombiniert werden.
+
 ## Phase 2
 
 ### D-016 Konzept A „Formant-Rotation“

@@ -7,11 +7,16 @@ gedacht und wird absichtlich auch auf alles andere losgelassen.
 Plattformen: macOS (VST3, AU, Standalone, Universal Binary) für Ableton Live.
 Später folgt eine abgespeckte Mono-Version für den Daisy Seed.
 
-**Stand: Phase 2 (erster Klang, v0.2.0).** Konzept A „Formant-Rotation“:
-Der Klangumriss (die Formanten) wird auf einem Frequenzring gedreht. Was oben
-hinausläuft, kommt unten wieder herein, die Tonhöhe bleibt. Sechs Regler plus
-Mix, zehn Presets, Live-Grafik der Hüllkurve, Abhörpunkte. Stereo ist vorerst
-Dual-Mono. Wie es funktioniert: [docs/DSP_NOTES.md](docs/DSP_NOTES.md).
+**Stand: v0.3.0 (zwei Entwürfe zum Vergleich).**
+- **tmbr** (Konzept A „Formant-Rotation“): Der Klangumriss (die Formanten)
+  wird auf einem Frequenzring gedreht. Was oben hinausläuft, kommt unten
+  wieder herein, die Tonhöhe bleibt.
+- **tmbr C** (Konzept C „Formant-Membran“): Der Klangumriss liegt auf einer
+  trägen Gummihaut. Die Klangfarbe folgt verspätet, schwingt nach und
+  wandert als Welle über die Frequenzen.
+
+Beide haben sechs Regler plus Mix, Presets, Live-Grafik der Hüllkurve und
+Abhörpunkte. Stereo ist vorerst Dual-Mono. Wie es funktioniert: [docs/DSP_NOTES.md](docs/DSP_NOTES.md).
 
 ---
 
@@ -21,7 +26,7 @@ Dual-Mono. Wie es funktioniert: [docs/DSP_NOTES.md](docs/DSP_NOTES.md).
 2. Entpacken, **Ableton beenden**.
 3. Im Terminal: `bash ` eintippen (mit Leerzeichen), `install.sh` aus dem
    entpackten Ordner ins Fenster ziehen, Enter drücken.
-4. Ableton starten. tmbr liegt im Browser unter
+4. Ableton starten. tmbr und tmbr C liegen im Browser unter
    *Plug-Ins → VST3 (oder Audio Units) → leanderdotmusic*.
 
 Details, Rescan und Cache-Probleme: [docs/ABLETON_SETUP.md](docs/ABLETON_SETUP.md).

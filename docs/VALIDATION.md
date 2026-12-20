@@ -4,6 +4,38 @@ Alle Ergebnisse stammen aus der CI (GitHub Actions). Die vollständigen Logs
 liegen in jeder Release-ZIP im Ordner `validation/` und als Artefakt
 `validation-logs` am jeweiligen Workflow-Lauf.
 
+## v0.3.0
+
+**Gemessen** im Lauf
+[50605545912](https://github.com/leanderdotmusic/tmbr/actions/runs/50605545912)
+(Commit `3dddb83`, 2026-12-20, gleicher Code wie das Release, nur ohne
+Versionsnummer und Doku). Der Release-Lauf wiederholt alle Prüfungen. Er
+veröffentlicht nur, wenn alle bestanden sind.
+
+| Prüfung | Umgebung | Ergebnis |
+|---|---|---|
+| Core-Unit-Tests (40 Testfälle) | Ubuntu, GCC, und Linux-Container | PASS |
+| Universal Binary + Ad-hoc-Signatur | alle sechs Bundles (tmbr, tmbrC je VST3/AU/App) | `x86_64 arm64`, signiert |
+| `auval -strict -v aufx Tmbr Lndr` | macOS 15 Runner | PASS |
+| `auval -strict -v aufx Tmbc Lndr` | macOS 15 Runner | PASS |
+| `pluginval` v1.0.4, Strenge 10, VST3 | tmbr und tmbr C | beide PASS |
+| `pluginval` v1.0.4, Strenge 10, AU | tmbr und tmbr C | beide PASS, je 1 Warnung |
+| `pluginval` Linux v1.0.4, Strenge 10, VST3 | Linux-Container | tmbr und tmbr C PASS |
+
+**Die Warnung** ist dieselbe wie bisher: `Current program is -1... Is this
+correct?` (AU). Meine Erklärung in v0.2.0 (nur ein Programm) war falsch,
+denn tmbr hat seit v0.2.0 Presets als Programme. Die Ursache ist noch
+ungeklärt. pluginval wertet sie nicht als Fehler.
+
+**Neue Tests in v0.3.0:**
+- Ein Callback trägt höchstens zwei Arbeitsscheiben (44,1 bis 96 kHz,
+  32-Sample-Puffer). Die gemeldete Latenz ist N + Hop.
+- Zu große Blöcke werden verarbeitet statt stumm geschaltet.
+- Membran: Ruhe bleibt Ruhe, Überschwingen hängt von der Dämpfung ab, die
+  Masse verlangsamt, die Spannung koppelt Nachbarbänder, keine Explosion.
+- tmbr C: DEPTH 0 neutral, Stille, kaputte Eingänge, Pegelgrenzen,
+  Tonhöhe, TILT, Gedächtnis, Bitgleichheit bei Puffer 1/37/4096.
+
 ## Phase 2 – v0.2.0
 
 **Gemessen** im Release-Lauf
