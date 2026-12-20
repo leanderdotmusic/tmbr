@@ -6,10 +6,15 @@ liegen in jeder Release-ZIP im Ordner `validation/` und als Artefakt
 
 ## Phase 1 – v0.1.0
 
-**Gemessen** im Lauf
-[50561043294](https://github.com/leanderdotmusic/tmbr/actions/runs/50561043294)
-(Commit `3517811`, 2026-12-20). Das ist der Code-Stand von v0.1.0, danach
-kamen nur noch Doku- und CI-Änderungen.
+**Gemessen** im Release-Lauf
+[50561683080](https://github.com/leanderdotmusic/tmbr/actions/runs/50561683080)
+(Commit `86b1183`, 2026-12-20). Er hat die ZIP
+`tmbr-0.1.0-86b1183-macOS.zip` erzeugt
+(SHA-256 `2895ab02752e6a8bcee66369e45796268bd6dd0ae33069aeeb8870dc5040678d`).
+Ich habe die ZIP von der Release-Seite heruntergeladen und den Inhalt geprüft.
+Ein früherer Lauf mit identischem Code
+([50561043294](https://github.com/leanderdotmusic/tmbr/actions/runs/50561043294))
+war ebenfalls grün.
 
 | Prüfung | Umgebung | Ergebnis |
 |---|---|---|
@@ -19,8 +24,13 @@ kamen nur noch Doku- und CI-Änderungen.
 | Universal Binary | `lipo -archs`, alle drei Bundles | `x86_64 arm64` |
 | Ad-hoc-Signatur | `codesign --verify --deep --strict` | PASS |
 | `auval -strict -v aufx Tmbr Lndr` | macOS 15 Runner | PASS |
-| `pluginval` v1.0.4, Strenge 10, VST3 | macOS 15 Runner | PASS (Laufzeit ≈ 40 s) |
-| `pluginval` v1.0.4, Strenge 10, AU | macOS 15 Runner | PASS (Laufzeit ≈ 51 s) |
+| `pluginval` v1.0.4, Strenge 10, VST3 | macOS 15 Runner | PASS, 25 Testgruppen, 0 Warnungen |
+| `pluginval` v1.0.4, Strenge 10, AU | macOS 15 Runner | PASS, 25 Testgruppen, 1 Warnung (siehe unten) |
+
+**Die eine Warnung:** `Current program is -1... Is this correct?` (AU). Der
+JUCE-AU-Wrapper meldet bei Plugins mit nur einem Programm (Preset-Slot) den
+Index −1. pluginval weist darauf hin, wertet es aber nicht als Fehler. Mit dem
+Preset-System in Phase 3 schaue ich mir das noch einmal an.
 
 **Inhalt der Unit-Tests** (`tests/test_engine.cpp`):
 - `prepare` akzeptiert gültige und lehnt kaputte Werte ab (0 Hz, negativ,
