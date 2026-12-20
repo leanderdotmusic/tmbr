@@ -9,8 +9,13 @@ liegen in jeder Release-ZIP im Ordner `validation/` und als Artefakt
 **Gemessen** im Lauf
 [50605545912](https://github.com/leanderdotmusic/tmbr/actions/runs/50605545912)
 (Commit `3dddb83`, 2026-12-20, gleicher Code wie das Release, nur ohne
-Versionsnummer und Doku). Der Release-Lauf wiederholt alle Prüfungen. Er
-veröffentlicht nur, wenn alle bestanden sind.
+Versionsnummer und Doku). Der Release-Lauf
+[50606921309](https://github.com/leanderdotmusic/tmbr/actions/runs/50606921309)
+(Commit `2ec64c6`) hat alle Prüfungen wiederholt, ebenfalls grün, und die ZIP
+`tmbr-0.3.0-2ec64c6-macOS.zip` erzeugt
+(SHA-256 `7c1f3a95af5b304a079aded3ceded690ad029d75172bd6154d4c4a4d906409db`).
+Ich habe sie von der Release-Seite geladen und geprüft: Sie enthält beide
+Plugins (je VST3, AU, App) und alle sechs Prüf-Logs, alle bestanden.
 
 | Prüfung | Umgebung | Ergebnis |
 |---|---|---|
