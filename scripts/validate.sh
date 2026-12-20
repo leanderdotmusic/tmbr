@@ -16,7 +16,11 @@ fail=0
 run() { # name, logfile, command...
   local name="$1" log="$2"; shift 2
   echo "== $name =="
-  if "$@" >"$log" 2>&1; then echo "   PASS  ($log)"; echo "PASS  $name" >>"$OUT/summary.txt"
+  if "$@" >"$log" 2>&1; then
+    echo "   PASS  ($log)"; echo "PASS  $name" >>"$OUT/summary.txt"
+    # Key result lines, so the CI log alone documents the outcome.
+    grep -E "VALIDATION SUCCEEDED|SUCCESS|Strictness|Testing|Num tests|ALL TESTS" "$log" | tail -8 | sed 's/^/      /'
+
   else echo "   FAIL  ($log)"; tail -30 "$log"; echo "FAIL  $name" >>"$OUT/summary.txt"; fail=1; fi
 }
 

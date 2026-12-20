@@ -78,6 +78,8 @@ jobs:
           ZIP=$(scripts/package.sh build/release dist/validation dist | tail -1)
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
           echo "name=$(basename "$ZIP" .zip)" >> "$GITHUB_OUTPUT"
+          unzip -l "$ZIP" | grep -vE "/Contents/(Resources|_CodeSignature)/" | head -40
+          shasum -a 256 "$ZIP"
 
       - name: Upload artifact
         if: always() && steps.package.outputs.zip != ''
