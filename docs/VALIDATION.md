@@ -4,6 +4,40 @@ Alle Ergebnisse stammen aus der CI (GitHub Actions). Die vollständigen Logs
 liegen in jeder Release-ZIP im Ordner `validation/` und als Artefakt
 `validation-logs` am jeweiligen Workflow-Lauf.
 
+## Phase 2 – v0.2.0
+
+**Gemessen** im Release-Lauf
+[50566449761](https://github.com/leanderdotmusic/tmbr/actions/runs/50566449761)
+(Commit `2ef1314`, 2026-12-20). Er hat die ZIP
+`tmbr-0.2.0-2ef1314-macOS.zip` erzeugt
+(SHA-256 `fd0d8152b12d6d32f697a1e1e0fde49029c57c1463b804074d8e63f8f8d7503f`).
+Ich habe die ZIP von der Release-Seite heruntergeladen, die Prüfsumme
+verglichen und den Inhalt geprüft.
+
+| Prüfung | Umgebung | Ergebnis |
+|---|---|---|
+| Core-Unit-Tests (24 Testfälle, 20 450 Prüfungen) | Ubuntu, GCC | PASS |
+| Core-Unit-Tests | macOS 15 arm64, Apple Clang (Xcode 16.4) | PASS |
+| Universal Binary | `file`, VST3-Bundle aus der ZIP | `x86_64 arm64` |
+| `auval -strict -v aufx Tmbr Lndr` | macOS 15 Runner | PASS |
+| `pluginval` v1.0.4, Strenge 10, VST3 | macOS 15 Runner | PASS, 25 Testgruppen, 0 Warnungen |
+| `pluginval` v1.0.4, Strenge 10, AU | macOS 15 Runner | PASS, 25 Testgruppen, 1 Warnung |
+| `pluginval` v1.0.4, Strenge 10, VST3 (inkl. GUI-Tests) | Linux-Container, Xvfb | PASS (nur Vorab-Check, kein Release-Ziel) |
+
+**Die Warnung** ist dieselbe wie in v0.1.0: `Current program is -1... Is this
+correct?` (nur AU). Meine Erklärung aus Phase 1 („nur ein Programm“) stimmt
+nicht mehr, denn jetzt gibt es 10 Programme (Presets). Die Ursache ist **noch
+nicht geklärt**. pluginval wertet es nicht als Fehler. Ich untersuche das in
+Phase 3 zusammen mit dem Preset-System.
+
+**Was die Tests abdecken:** siehe [DSP_NOTES.md](DSP_NOTES.md) (Abschnitte
+„Gemessen“), Tests in `tests/test_engine.cpp`, `tests/test_modules.cpp`,
+`tests/test_fft.cpp`.
+
+**Nicht geprüft (kann ich nicht):** der Klang, das Laden in Ableton Live
+11.3.43, die Grafik auf einem HiDPI-Bildschirm und die CPU-Last auf deinem
+M1 Max.
+
 ## Phase 1 – v0.1.0
 
 **Gemessen** im Release-Lauf
