@@ -80,8 +80,8 @@ Dokumentation ist auf Deutsch, Code und Kommentare auf Englisch.
 | Offline-Render (Testsignal → WAV) | `build/core-only/tools/tmbr_render <signal> <prefix> key=value…` (ohne Argumente: Hilfe) |
 | CPU-Benchmark | `build/core-only/tools/tmbr_bench` |
 | Release bauen + installieren (macOS) | `scripts/build_and_install.sh` |
-| Signieren | `scripts/sign.sh build/release/plugin/tmbr_artefacts/Release` |
-| Validieren | `scripts/validate.sh <artefacts> <logdir> <pluginval>` |
+| Signieren | `scripts/sign.sh build/release/plugin` |
+| Validieren | `scripts/validate.sh build/release/plugin <logdir> <pluginval>` |
 | Paketieren | `scripts/package.sh build/release <logdir> dist` |
 | Release veröffentlichen | Version in `CMakeLists.txt` erhöhen, `docs/release-notes/vX.Y.Z.md` anlegen, nach `main` pushen. Die CI erstellt Tag und Release, wenn alle Prüfungen grün sind. (Tag-Pushes blockiert der Proxy der Cloud-Session.) |
 | CI-Status | `gh run list -R leanderdotmusic/tmbr` |

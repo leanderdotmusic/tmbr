@@ -1,5 +1,6 @@
 #include "EnvelopeDisplay.h"
 
+#include "Flavor.h"
 #include "TmbrLookAndFeel.h"
 
 namespace
@@ -74,7 +75,7 @@ void EnvelopeDisplay::paint (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (x0, 0.0f, juce::jmax (0.0f, x1 - x0), h));
     g.setColour (colour::midGrey);
     g.setFont (TmbrLookAndFeel::labelFont (9.0f));
-    g.drawText ("RING", juce::Rectangle<float> (x0 + 4.0f, 2.0f, 60.0f, 12.0f), juce::Justification::left, false);
+    g.drawText (tmbr::plugin::flavor::kBandLabel, juce::Rectangle<float> (x0 + 4.0f, 2.0f, 80.0f, 12.0f), juce::Justification::left, false);
 
     // Grid and axis labels.
     for (int i = 0; i < 3; ++i)
@@ -108,7 +109,7 @@ void EnvelopeDisplay::paint (juce::Graphics& g)
 
     // Seam marker: output position where the ring's top re-enters at the
     // bottom. Without fold this is at ring position frac(rotation).
-    if (fold_ < 0.01f && ringHigh_ > ringLow_)
+    if (tmbr::plugin::flavor::kShowsSeam && fold_ < 0.01f && ringHigh_ > ringLow_)
     {
         const float u = rotate_ - std::floor (rotate_);
         if (u > 0.001f && u < 0.999f)

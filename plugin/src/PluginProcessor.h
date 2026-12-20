@@ -2,7 +2,6 @@
 
 #include "Parameters.h"
 
-#include "tmbr/Engine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -18,7 +17,7 @@ struct DisplayData
     static constexpr float kMinHz = 30.0f;
     static constexpr float kMaxHz = 20000.0f;
     std::array<std::atomic<float>, kPoints> inDb {};  // input envelope, dB
-    std::array<std::atomic<float>, kPoints> outDb {}; // rotated envelope, dB
+    std::array<std::atomic<float>, kPoints> outDb {}; // processed envelope, dB
     std::atomic<float> ringLowHz { 100.0f };
     std::atomic<float> ringHighHz { 6400.0f };
     std::atomic<float> rotateTurns { 0.0f }; // incl. drift
@@ -76,6 +75,7 @@ public:
     const DisplayData& display() const noexcept { return display_; }
     double currentSampleRate() const noexcept { return sampleRate_.load(); }
     int currentBlockSize() const noexcept { return blockSize_.load(); }
+    int fftSize() const noexcept { return fftSize_.load(); }
 
 private:
     void runEngines (juce::AudioBuffer<float>& buffer, bool forceBypass) noexcept;
@@ -83,11 +83,12 @@ private:
 
     juce::AudioProcessorValueTreeState state_;
     tmbr::plugin::ParameterReader reader_;
-    std::array<tmbr::core::Engine, kMaxChannels> engines_;
+    std::array<tmbr::plugin::flavor::Engine, kMaxChannels> engines_;
     std::array<float, DisplayData::kPoints> displayBin_ {}; // fractional FFT bin per display point
     DisplayData display_;
     std::atomic<double> sampleRate_ { 0.0 };
     std::atomic<int> blockSize_ { 0 };
+    std::atomic<int> fftSize_ { 0 };
     int currentProgram_ = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TmbrAudioProcessor)

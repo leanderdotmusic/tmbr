@@ -75,7 +75,7 @@ laufen, signiert ad-hoc und installiert in deine Plugin-Ordner.
 | Offline-Render (z. B. Stimme, halbe Drehung) | `build/core-only/tools/tmbr_render voice out rotate=0.5` |
 | CPU-Messung | `build/core-only/tools/tmbr_bench` |
 | Debug-Build | `cmake --preset debug && cmake --build --preset debug` |
-| Validieren | `scripts/validate.sh build/release/plugin/tmbr_artefacts/Release build/validation /pfad/zu/pluginval` |
+| Validieren | `scripts/validate.sh build/release/plugin build/validation /pfad/zu/pluginval` |
 
 In VS Code: Ordner öffnen, empfohlene Erweiterungen installieren
 (clangd, CMake Tools, CodeLLDB), `⌘⇧B` für Build + Install.

@@ -1,9 +1,9 @@
 #pragma once
 // Host parameters (automation in Ableton) mapped 1:1 onto the core's
-// parameter table (tmbr/Parameters.h). The plugin adds no DSP meaning here:
+// parameter table of the flavor (tmbr/Parameters.h or MembraneParameters.h). The plugin adds no DSP meaning here:
 // ranges, units and defaults come from the core.
 
-#include "tmbr/Parameters.h"
+#include "Flavor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -25,15 +25,15 @@ inline constexpr int kParamVersion = 1;
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
 // Text shown for a value (also in Ableton's automation lane).
-juce::String formatValue (core::ParamId id, float value);
+juce::String formatValue (int index, float value);
 
 // Cached raw-value pointers for lock-free reading on the audio thread.
 struct ParameterReader
 {
     explicit ParameterReader (juce::AudioProcessorValueTreeState& state);
-    core::Params read() const noexcept;
+    flavor::CoreParams read() const noexcept;
 
-    std::array<std::atomic<float>*, static_cast<size_t> (core::ParamId::Count)> main {};
+    std::array<std::atomic<float>*, static_cast<size_t> (flavor::kNumMain)> main {};
     std::atomic<float>* bypass = nullptr;
     std::atomic<float>* limiter = nullptr;
     std::atomic<float>* tap = nullptr;

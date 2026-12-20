@@ -6,7 +6,7 @@
 namespace
 {
 using namespace tmbr::ui;
-using tmbr::core::ParamId;
+namespace flavor = tmbr::plugin::flavor;
 
 // Two defined sizes (logical px): explain area closed / open. 8 px grid.
 constexpr int kWidth = 90 * metric::grid;          // 720
@@ -36,44 +36,28 @@ const juce::String& sep()
     return s;
 }
 
-// Tooltips are explanations, so they are in German like the docs.
-juce::String tooltipFor (ParamId id)
-{
-    switch (id)
-    {
-        case ParamId::Rotate: return juce::String::fromUTF8 ("Dreht die Klangfarbe um den Frequenz-Ring. Was oben hinausläuft, kommt unten wieder herein. ±1 Umdrehung = Original.");
-        case ParamId::Span: return juce::String::fromUTF8 ("Umfang des Rings in Oktaven. Klein = enger Ring, schnelles Umlaufen.");
-        case ParamId::Fold: return juce::String::fromUTF8 ("Biegt die Frequenzachse. Über ~33 % faltet sie sich: Formanten erscheinen doppelt.");
-        case ParamId::Drift: return juce::String::fromUTF8 ("Chaotische Eigenbewegung der Rotation (Lorenz-Attraktor).");
-        case ParamId::Detail: return juce::String::fromUTF8 ("Feinheit der Hüllkurve. Groß = scharfe Formanten, aber mehr Vorechos; über der Periodendauer der Stimme wird es metallisch.");
-        case ParamId::Low: return juce::String::fromUTF8 ("Unterste Frequenz des Rings. Der Ring reicht bis LOW × 2^SPAN.");
-        case ParamId::Mix: return juce::String::fromUTF8 ("Trocken/Effekt. Der trockene Weg ist latenzkompensiert.");
-        case ParamId::Count:
-        default: return {};
-    }
-}
-
 const char* const kTapTooltips[] = {
     "Normaler Ausgang",
     "Nur Effekt, ignoriert MIX",
     "Effekt minus Original: nur die Veränderung",
     "Eingangs-Hüllkurve auf Rauschen: was die Analyse sieht",
-    "Gedrehte Hüllkurve auf Rauschen: die neue Klangfarbe allein",
+    "Bearbeitete Hüllkurve auf Rauschen: die neue Klangfarbe allein",
     "Feinstruktur: Eingang ohne seine Hüllkurve",
 };
 } // namespace
 
 //==============================================================================
-KnobUnit::KnobUnit (juce::AudioProcessorValueTreeState& state, ParamId id, const juce::String& tooltip)
-    : id_ (id), label_ (tmbr::core::spec (id).label)
+KnobUnit::KnobUnit (juce::AudioProcessorValueTreeState& state, int index)
+    : index_ (index), label_ (flavor::kSpecs[index].label)
 {
-    knob.bipolar = id == ParamId::Rotate;
-    knob.setTooltip (tooltip);
+    const auto& spec = flavor::kSpecs[index];
+    knob.bipolar = flavor::isBipolar (index);
+    knob.setTooltip (flavor::tooltip (index));
     knob.setTitle (label_);
     addAndMakeVisible (knob);
-    attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, tmbr::core::spec (id).id, knob);
+    attachment_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, spec.id, knob);
     // Double-click resets to the documented default.
-    knob.setDoubleClickReturnValue (true, tmbr::core::spec (id).defaultValue);
+    knob.setDoubleClickReturnValue (true, spec.defaultValue);
     knob.onValueChange = [this] { repaint(); };
 }
 
@@ -91,7 +75,7 @@ void KnobUnit::paint (juce::Graphics& g)
     g.drawText (label_, r.removeFromTop (16), juce::Justification::centred, false);
     g.setColour (colour::midGrey);
     g.setFont (TmbrLookAndFeel::labelFont (kValueHeight));
-    g.drawText (tmbr::plugin::formatValue (id_, static_cast<float> (knob.getValue())).toUpperCase(), r.removeFromTop (14),
+    g.drawText (tmbr::plugin::formatValue (index_, static_cast<float> (knob.getValue())).toUpperCase(), r.removeFromTop (14),
                 juce::Justification::centred, false);
 }
 
@@ -148,10 +132,9 @@ TmbrAudioProcessorEditor::TmbrAudioProcessorEditor (TmbrAudioProcessor& p)
 
     addAndMakeVisible (display_);
 
-    for (int i = 0; i < static_cast<int> (ParamId::Count); ++i)
+    for (int i = 0; i < flavor::kNumMain; ++i)
     {
-        const auto id = static_cast<ParamId> (i);
-        knobs_[static_cast<size_t> (i)] = std::make_unique<KnobUnit> (processor_.state(), id, tooltipFor (id));
+        knobs_[static_cast<size_t> (i)] = std::make_unique<KnobUnit> (processor_.state(), i);
         addAndMakeVisible (*knobs_[static_cast<size_t> (i)]);
     }
 
@@ -270,7 +253,7 @@ void TmbrAudioProcessorEditor::resized()
     area.removeFromTop (3 * metric::grid);
 
     auto knobRow = area.removeFromTop (kKnobRowHeight);
-    const int numKnobs = static_cast<int> (ParamId::Count);
+    const int numKnobs = flavor::kNumMain;
     // MIX is set apart by half a column (a hairline is drawn there).
     const int col = knobRow.getWidth() * 2 / (2 * numKnobs + 1);
     for (int i = 0; i < numKnobs; ++i)
@@ -304,7 +287,7 @@ void TmbrAudioProcessorEditor::paint (juce::Graphics& g)
     auto header = area.removeFromTop (kHeaderHeight);
     g.setColour (colour::ink);
     g.setFont (TmbrLookAndFeel::textFont (kWordmarkHeight, true));
-    g.drawText ("tmbr", header, juce::Justification::centredLeft, false);
+    g.drawText (processor_.getName(), header, juce::Justification::centredLeft, false);
 
     // Hairline between the six main knobs and MIX.
     const auto mixBounds = knobs_.back()->getBounds();
@@ -338,7 +321,7 @@ void TmbrAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (TmbrLookAndFeel::labelFont (kInfoHeight));
         g.drawText (statusLine_, juce::Rectangle<int> (area.getX(), y + 5 * metric::grid, area.getWidth(), 2 * metric::grid),
                     juce::Justification::centredLeft, false);
-        g.drawText ("DUAL MONO" + sep() + "FFT " + juce::String (processor_.getLatencySamples()) + sep() + "HOP 1/4",
+        g.drawText ("DUAL MONO" + sep() + "FFT " + juce::String (processor_.fftSize()) + sep() + "HOP 1/4",
                     juce::Rectangle<int> (area.getX(), y + 7 * metric::grid, area.getWidth(), 2 * metric::grid),
                     juce::Justification::centredLeft, false);
     }

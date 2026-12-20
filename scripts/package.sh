@@ -4,8 +4,8 @@
 # Usage: scripts/package.sh <build dir> <validation log dir> <out dir>
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+source scripts/plugins.sh
 BUILD="${1:?}"; LOGS="${2:?}"; OUT="${3:?}"
-ART="$BUILD/plugin/tmbr_artefacts/Release"
 
 H="$BUILD/plugin/generated/BuildInfo.h"
 VERSION=$(sed -n 's/.*kVersion *= *"\(.*\)".*/\1/p' "$H")
@@ -14,9 +14,13 @@ NAME="tmbr-$VERSION-$HASH-macOS"
 STAGE="$OUT/$NAME"
 
 rm -rf "$STAGE" && mkdir -p "$STAGE"
-ditto "$ART/VST3/tmbr.vst3" "$STAGE/tmbr.vst3"
-ditto "$ART/AU/tmbr.component" "$STAGE/tmbr.component"
-ditto "$ART/Standalone/tmbr.app" "$STAGE/tmbr.app"
+for entry in "${TMBR_PLUGINS[@]}"; do
+  name="${entry%%:*}"
+  ART="$BUILD/plugin/${name}_artefacts/Release"
+  ditto "$ART/VST3/$name.vst3" "$STAGE/$name.vst3"
+  ditto "$ART/AU/$name.component" "$STAGE/$name.component"
+  ditto "$ART/Standalone/$name.app" "$STAGE/$name.app"
+done
 cp scripts/install.sh "$STAGE/install.sh"
 chmod +x "$STAGE/install.sh"
 scripts/write_version.sh "$BUILD" > "$STAGE/VERSION.txt"
@@ -32,10 +36,14 @@ tmbr – Installation
    diesem Ordner ins Terminal-Fenster ziehen und Enter drücken.
 4. Ableton Live neu starten.
 
+Enthalten sind zwei Plugins:
+  tmbr    Konzept A, Formant-Rotation
+  tmbr C  Konzept C, Formant-Membran   (Dateien heißen tmbrC.*)
+
 Das Skript kopiert:
-  tmbr.vst3       -> ~/Library/Audio/Plug-Ins/VST3
-  tmbr.component  -> ~/Library/Audio/Plug-Ins/Components   (Audio Unit)
-  tmbr.app        -> ~/Applications                         (Standalone)
+  *.vst3       -> ~/Library/Audio/Plug-Ins/VST3
+  *.component  -> ~/Library/Audio/Plug-Ins/Components   (Audio Unit)
+  *.app        -> ~/Applications                         (Standalone)
 und entfernt die Download-Sperre von macOS (Quarantäne), die das nur
 ad-hoc signierte Plugin sonst blockieren würde.
 

@@ -2,17 +2,41 @@
 
 #include "BuildInfo.h"
 #include "PluginEditor.h"
-#include "Presets.h"
+
+#include "tmbr/Engine.h"
+#include "tmbr/MembraneEngine.h"
+
+#include <type_traits>
 
 namespace
 {
 // Root tag of the saved state. Bump kStateFormatVersion when the format
 // changes so later versions can migrate old Ableton sets.
-const juce::Identifier kStateId { "tmbrState" };
+const juce::Identifier kStateId { tmbr::plugin::flavor::kStateTag };
 constexpr int kStateFormatVersion = 2;
 
 // Natural log of amplitude -> dB.
 constexpr float kLnToDb = 8.68588963806504f;
+
+// The band drawn behind the curves: the ring (concept A) or the membrane's
+// frequency range (concept C). Overloads: only the flavor's one is used.
+[[maybe_unused]] void publishBand (const tmbr::core::Engine& e, DisplayData& d)
+{
+    const auto ring = e.currentRing();
+    d.ringLowHz.store (ring.lowHz, std::memory_order_relaxed);
+    d.ringHighHz.store (ring.lowHz * std::exp2 (ring.spanOctaves), std::memory_order_relaxed);
+    d.rotateTurns.store (ring.rotateTurns, std::memory_order_relaxed);
+    d.fold.store (ring.fold, std::memory_order_relaxed);
+}
+
+[[maybe_unused]] void publishBand (const tmbr::core::MembraneEngine&, DisplayData& d)
+{
+    using M = tmbr::core::MembraneEngine;
+    d.ringLowHz.store (M::bandHz (0), std::memory_order_relaxed);
+    d.ringHighHz.store (M::bandHz (M::kNumBands - 1), std::memory_order_relaxed);
+    d.rotateTurns.store (0.0f, std::memory_order_relaxed);
+    d.fold.store (0.0f, std::memory_order_relaxed);
+}
 } // namespace
 
 TmbrAudioProcessor::TmbrAudioProcessor()
@@ -22,6 +46,9 @@ TmbrAudioProcessor::TmbrAudioProcessor()
       state_ (*this, nullptr, kStateId, tmbr::plugin::createParameterLayout()),
       reader_ (state_)
 {
+    // The membrane's band range is fixed: show it before audio runs.
+    if constexpr (std::is_same_v<tmbr::plugin::flavor::Engine, tmbr::core::MembraneEngine>)
+        publishBand (engines_[0], display_);
 }
 
 bool TmbrAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -44,8 +71,9 @@ void TmbrAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         e.prepare (static_cast<float> (sampleRate), samplesPerBlock);
     }
 
-    // All engines share the same latency (FFT length, ~43 ms) -> PDC.
+    // All engines share the same latency (FFT length + one hop, ~53 ms) -> PDC.
     setLatencySamples (engines_[0].latencySamples());
+    fftSize_.store (engines_[0].fftSize());
 
     const float binHz = static_cast<float> (sampleRate) / static_cast<float> (engines_[0].fftSize());
     for (int i = 0; i < DisplayData::kPoints; ++i)
@@ -122,11 +150,7 @@ void TmbrAudioProcessor::publishDisplay() noexcept
         display_.inDb[static_cast<size_t> (i)].store ((in[k] + f * (in[k + 1] - in[k])) * kLnToDb, std::memory_order_relaxed);
         display_.outDb[static_cast<size_t> (i)].store ((out[k] + f * (out[k + 1] - out[k])) * kLnToDb, std::memory_order_relaxed);
     }
-    const auto ring = e.currentRing();
-    display_.ringLowHz.store (ring.lowHz, std::memory_order_relaxed);
-    display_.ringHighHz.store (ring.lowHz * std::exp2 (ring.spanOctaves), std::memory_order_relaxed);
-    display_.rotateTurns.store (ring.rotateTurns, std::memory_order_relaxed);
-    display_.fold.store (ring.fold, std::memory_order_relaxed);
+    publishBand (e, display_);
 
     std::uint32_t hits = 0;
     for (auto& eng : engines_)
@@ -151,14 +175,14 @@ juce::AudioProcessorParameter* TmbrAudioProcessor::getBypassParameter() const
 
 int TmbrAudioProcessor::getNumPrograms()
 {
-    return static_cast<int> (tmbr::plugin::kPresets.size());
+    return static_cast<int> (tmbr::plugin::flavor::kPresets.size());
 }
 
 const juce::String TmbrAudioProcessor::getProgramName (int index)
 {
     if (index < 0 || index >= getNumPrograms())
         return {};
-    return tmbr::plugin::kPresets[static_cast<size_t> (index)].name;
+    return tmbr::plugin::flavor::kPresets[static_cast<size_t> (index)].name;
 }
 
 void TmbrAudioProcessor::setCurrentProgram (int index)
@@ -166,11 +190,10 @@ void TmbrAudioProcessor::setCurrentProgram (int index)
     if (index < 0 || index >= getNumPrograms())
         return;
     currentProgram_ = index;
-    const auto& p = tmbr::plugin::kPresets[static_cast<size_t> (index)];
-    const float values[] = { p.rotate, p.span, p.fold, p.drift, p.detail, p.low, p.mix };
-    for (int i = 0; i < static_cast<int> (tmbr::core::ParamId::Count); ++i)
-        if (auto* param = state_.getParameter (tmbr::core::kParamSpecs[i].id))
-            param->setValueNotifyingHost (param->convertTo0to1 (values[i]));
+    const auto& p = tmbr::plugin::flavor::kPresets[static_cast<size_t> (index)];
+    for (int i = 0; i < tmbr::plugin::flavor::kNumMain; ++i)
+        if (auto* param = state_.getParameter (tmbr::plugin::flavor::kSpecs[i].id))
+            param->setValueNotifyingHost (param->convertTo0to1 (p.values[static_cast<size_t> (i)]));
 }
 
 void TmbrAudioProcessor::getStateInformation (juce::MemoryBlock& destData)

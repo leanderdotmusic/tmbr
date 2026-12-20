@@ -5,38 +5,18 @@
 namespace tmbr::plugin
 {
 
-using core::ParamId;
-
-juce::String formatValue (ParamId id, float v)
+juce::String formatValue (int index, float v)
 {
-    switch (id)
-    {
-        case ParamId::Rotate:
-            return (v > 0.0005f ? "+" : "") + juce::String (v, 3) + " turn";
-        case ParamId::Span:
-            return juce::String (v, 1) + " oct";
-        case ParamId::Fold:
-        case ParamId::Drift:
-        case ParamId::Mix:
-            return juce::String (juce::roundToInt (v)) + " %";
-        case ParamId::Detail:
-            return juce::String (v, 1) + " ms";
-        case ParamId::Low:
-            return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
-        case ParamId::Count:
-        default:
-            return juce::String (v);
-    }
+    return flavor::formatValue (index, v);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    for (int i = 0; i < static_cast<int> (ParamId::Count); ++i)
+    for (int i = 0; i < flavor::kNumMain; ++i)
     {
-        const auto id = static_cast<ParamId> (i);
-        const auto& s = core::spec (id);
+        const auto& s = flavor::kSpecs[i];
         juce::NormalisableRange<float> range (s.minValue, s.maxValue);
         if (s.scale == core::Scale::Logarithmic)
         {
@@ -51,7 +31,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
             juce::ParameterID { s.id, kParamVersion }, s.label, range, s.defaultValue,
             juce::AudioParameterFloatAttributes()
                 .withLabel (s.unit)
-                .withStringFromValueFunction ([id] (float v, int) { return formatValue (id, v); })));
+                .withStringFromValueFunction ([i] (float v, int) { return formatValue (i, v); })));
     }
 
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kBypassId, kParamVersion }, "Bypass", false));
@@ -68,29 +48,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 ParameterReader::ParameterReader (juce::AudioProcessorValueTreeState& state)
 {
-    for (int i = 0; i < static_cast<int> (ParamId::Count); ++i)
-        main[static_cast<size_t> (i)] = state.getRawParameterValue (core::kParamSpecs[i].id);
+    for (int i = 0; i < flavor::kNumMain; ++i)
+        main[static_cast<size_t> (i)] = state.getRawParameterValue (flavor::kSpecs[i].id);
     bypass = state.getRawParameterValue (kBypassId);
     limiter = state.getRawParameterValue (kLimiterId);
     tap = state.getRawParameterValue (kTapId);
 }
 
-core::Params ParameterReader::read() const noexcept
+flavor::CoreParams ParameterReader::read() const noexcept
 {
-    core::Params p;
-    auto get = [this] (ParamId id) { return main[static_cast<size_t> (id)]->load (std::memory_order_relaxed); };
-    p.rotate = get (ParamId::Rotate);
-    p.span = get (ParamId::Span);
-    p.fold = get (ParamId::Fold);
-    p.drift = get (ParamId::Drift);
-    p.detail = get (ParamId::Detail);
-    p.low = get (ParamId::Low);
-    p.mix = get (ParamId::Mix);
-    p.bypass = bypass->load (std::memory_order_relaxed) > 0.5f;
-    p.limiter = limiter->load (std::memory_order_relaxed) > 0.5f;
+    std::array<float, static_cast<size_t> (flavor::kNumMain)> v {};
+    for (size_t i = 0; i < v.size(); ++i)
+        v[i] = main[i]->load (std::memory_order_relaxed);
     const int t = static_cast<int> (tap->load (std::memory_order_relaxed) + 0.5f);
-    p.tap = static_cast<core::Tap> (juce::jlimit (0, static_cast<int> (core::Tap::Count) - 1, t));
-    return p;
+    return flavor::makeParams (v, bypass->load (std::memory_order_relaxed) > 0.5f, limiter->load (std::memory_order_relaxed) > 0.5f,
+                               static_cast<core::Tap> (juce::jlimit (0, static_cast<int> (core::Tap::Count) - 1, t)));
 }
 
 } // namespace tmbr::plugin

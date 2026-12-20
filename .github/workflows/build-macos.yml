@@ -56,7 +56,7 @@ jobs:
 
       - name: Sign (ad-hoc)
         id: sign
-        run: scripts/sign.sh build/release/plugin/tmbr_artefacts/Release
+        run: scripts/sign.sh build/release/plugin
 
       - name: Install pluginval
         run: |
@@ -67,7 +67,7 @@ jobs:
       - name: Validate (auval + pluginval)
         id: validate
         run: |
-          scripts/validate.sh build/release/plugin/tmbr_artefacts/Release dist/validation \
+          scripts/validate.sh build/release/plugin dist/validation \
             "$RUNNER_TEMP/pluginval/pluginval.app/Contents/MacOS/pluginval"
 
       - name: Package

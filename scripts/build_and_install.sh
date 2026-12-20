@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 PRESET=release
-ART="build/$PRESET/plugin/tmbr_artefacts/Release"
+source scripts/plugins.sh
 
 echo "== Konfigurieren =="
 cmake --preset "$PRESET"
@@ -17,14 +17,18 @@ cmake --build --preset "$PRESET"
 echo "== Tests =="
 ctest --preset "$PRESET"
 echo "== Signieren =="
-scripts/sign.sh "$ART"
+scripts/sign.sh "build/$PRESET/plugin"
 
-# Collect the three bundles in one folder and reuse the release installer.
+# Collect all bundles in one folder and reuse the release installer.
 STAGE="build/$PRESET/stage"
 rm -rf "$STAGE" && mkdir -p "$STAGE"
-ditto "$ART/VST3/tmbr.vst3" "$STAGE/tmbr.vst3"
-ditto "$ART/AU/tmbr.component" "$STAGE/tmbr.component"
-ditto "$ART/Standalone/tmbr.app" "$STAGE/tmbr.app"
+for entry in "${TMBR_PLUGINS[@]}"; do
+  name="${entry%%:*}"
+  ART="build/$PRESET/plugin/${name}_artefacts/Release"
+  ditto "$ART/VST3/$name.vst3" "$STAGE/$name.vst3"
+  ditto "$ART/AU/$name.component" "$STAGE/$name.component"
+  ditto "$ART/Standalone/$name.app" "$STAGE/$name.app"
+done
 scripts/write_version.sh "build/$PRESET" > "$STAGE/VERSION.txt"
 
 scripts/install.sh "$STAGE"

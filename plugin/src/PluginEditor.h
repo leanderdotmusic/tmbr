@@ -13,13 +13,13 @@
 class KnobUnit final : public juce::Component
 {
 public:
-    KnobUnit (juce::AudioProcessorValueTreeState& state, tmbr::core::ParamId id, const juce::String& tooltip);
+    KnobUnit (juce::AudioProcessorValueTreeState& state, int index);
     void resized() override;
     void paint (juce::Graphics&) override;
     tmbr::ui::Knob knob;
 
 private:
-    tmbr::core::ParamId id_;
+    int index_;
     juce::String label_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment_;
 };
@@ -54,7 +54,7 @@ private:
     PowerButton power_;
     std::unique_ptr<juce::ParameterAttachment> bypassAttachment_;
     EnvelopeDisplay display_;
-    std::array<std::unique_ptr<KnobUnit>, static_cast<size_t> (tmbr::core::ParamId::Count)> knobs_;
+    std::array<std::unique_ptr<KnobUnit>, static_cast<size_t> (tmbr::plugin::flavor::kNumMain)> knobs_;
 
     // Explain area (collapsible).
     juce::TextButton explainToggle_ { "EXPLAIN +" };

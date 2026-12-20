@@ -9,9 +9,10 @@
 #   - warns if Ableton Live is running (Live only rescans at startup)
 #   - removes the macOS download quarantine flag (otherwise macOS blocks the
 #     ad-hoc signed plugin with "cannot be opened / damaged")
-#   - copies tmbr.vst3 -> ~/Library/Audio/Plug-Ins/VST3
-#            tmbr.component -> ~/Library/Audio/Plug-Ins/Components
-#            tmbr.app -> ~/Applications (standalone, optional)
+#   - copies every *.vst3 -> ~/Library/Audio/Plug-Ins/VST3
+#            every *.component -> ~/Library/Audio/Plug-Ins/Components
+#            every *.app -> ~/Applications (standalone, optional)
+#     (tmbr = concept A, tmbrC = concept C)
 #   - refreshes the Audio Unit cache
 #   - prints version and build time
 set -euo pipefail
@@ -58,9 +59,11 @@ install_bundle() {
   installed=$((installed + 1))
 }
 
-install_bundle "tmbr.vst3" "$VST3_DIR"
-install_bundle "tmbr.component" "$AU_DIR"
-install_bundle "tmbr.app" "$APP_DIR"
+shopt -s nullglob
+for b in "$SRC"/*.vst3; do install_bundle "$(basename "$b")" "$VST3_DIR"; done
+for b in "$SRC"/*.component; do install_bundle "$(basename "$b")" "$AU_DIR"; done
+for b in "$SRC"/*.app; do install_bundle "$(basename "$b")" "$APP_DIR"; done
+shopt -u nullglob
 
 if [[ $installed -eq 0 ]]; then
   echo "Keine Plugin-Bundles in $SRC gefunden." >&2
