@@ -32,12 +32,20 @@ public:
     //   harmonics' tops and much more stable when the pitch moves.
     void analyse (const float* spectrum, int lifterLength, float* logMag, float* logEnv, int iterations = 0) noexcept;
 
+    // analyse() in steps, so an engine can spread the work over several
+    // audio callbacks: beginAnalysis() = log magnitude + first smoothing,
+    // then iterate() once per true-envelope iteration. Same result as
+    // analyse() with the same number of iterations.
+    void beginAnalysis (const float* spectrum, int lifterLength, float* logMag, float* logEnv) noexcept;
+    void iterate (const float* logMag, int lifterLength, float* logEnv) noexcept;
+
     // One cepstral smoothing pass on any curve over the bins (N/2+1 values):
     // removes all detail finer than ~1/lifter (in Hz terms: sampleRate/lifter).
     // in and out may alias. Real-time safe.
     void smooth (const float* in, int lifter, float* out) noexcept;
 
 private:
+    int clampLifter (int lifterLength) const noexcept;
     IFft* fft_ = nullptr;
     int n_ = 0;
     std::vector<float> packed_; // packed spectrum of the log magnitude

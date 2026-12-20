@@ -2,6 +2,7 @@
 # No JUCE, no exceptions, no RTTI – so the same code builds for the Daisy Seed.
 
 add_library(tmbr_core STATIC
+    src/SpectralEngine.cpp
     src/Engine.cpp
     src/RealFft.cpp
     src/CepstralEnvelope.cpp

@@ -286,6 +286,46 @@ TEST_CASE ("output is deterministic: block sizes, reset and re-prepare do not ma
     CHECK (run (b, in) == ref);
 }
 
+TEST_CASE ("blocks larger than announced in prepare() are processed, not silenced")
+{
+    // Some hosts send bigger blocks than announced. Silence there would be an
+    // audible dropout; the engine works per sample, so it must not matter.
+    const auto in = ts::voice (24000, kSr);
+    auto p = extremeParams();
+    Engine small, big;
+    for (Engine* e : { &small, &big })
+        e->setParams (p);
+    REQUIRE (small.prepare (kSr, 32));
+    REQUIRE (big.prepare (kSr, kMaxBlock));
+    ts::Signal a (in.size()), b (in.size());
+    small.process (in.data(), a.data(), static_cast<int> (in.size())); // 750 x the announced size
+    for (size_t pos = 0; pos < in.size(); pos += 32)
+        big.process (in.data() + pos, b.data() + pos, static_cast<int> (std::min<size_t> (32, in.size() - pos)));
+    CHECK (a == b);
+    CHECK (ts::rms (a) > 0.01);
+}
+
+TEST_CASE ("frame work is spread: a small host buffer never carries a whole frame")
+{
+    // The dropout bug of v0.2.0: all FFTs of a frame ran in one callback,
+    // which at 96 kHz with 32-sample buffers exceeded the callback deadline.
+    // Now a frame is cut into slices (~2 FFTs each) spread over half a hop.
+    for (float sr : { 44100.0f, 48000.0f, 88200.0f, 96000.0f })
+    {
+        const auto in = ts::voice (static_cast<int> (sr), sr);
+        Engine e;
+        e.setParams (extremeParams());
+        REQUIRE (e.prepare (sr, 32));
+        ts::Signal out (in.size());
+        for (size_t pos = 0; pos + 32 <= in.size(); pos += 32)
+            e.process (in.data() + pos, out.data() + pos, 32);
+        INFO ("sample rate " << sr);
+        CHECK (e.maxSlicesPerCall() <= 1);
+        // Whole-frame cost in the old design was 1 + 1 + 4 + 1 + 1 = 8 slices.
+        CHECK (e.latencySamples() == e.fftSize() + e.hopSize());
+    }
+}
+
 TEST_CASE ("parameter changes are smoothed (no hard steps in the output)")
 {
     const auto in = ts::sine (48000, 220.0f, kSr, 0.3f);
@@ -293,8 +333,10 @@ TEST_CASE ("parameter changes are smoothed (no hard steps in the output)")
     REQUIRE (e.prepare (kSr, kMaxBlock));
     ts::Signal out (in.size());
     Params p;
+    size_t processed = 0;
     for (size_t pos = 0; pos + 256 <= in.size(); pos += 256)
     {
+        processed = pos + 256;
         // Jump MIX between 0 and 100 % every block: worst case.
         p.mix = ((pos / 256) % 2) ? 0.0f : 100.0f;
         p.rotate = ((pos / 256) % 2) ? 0.0f : 0.5f;
@@ -302,7 +344,8 @@ TEST_CASE ("parameter changes are smoothed (no hard steps in the output)")
         e.process (in.data() + pos, out.data() + pos, 256);
     }
     double maxStep = 0;
-    for (size_t i = 1; i < out.size(); ++i)
+    // Only the processed part: the tail beyond the last full block is zero.
+    for (size_t i = 1; i < processed; ++i)
         maxStep = std::max (maxStep, static_cast<double> (std::fabs (out[i] - out[i - 1])));
     // A 220 Hz sine at 0.3 changes by at most 2*pi*220/48000*0.3 = 0.0086 per
     // sample; allow generous headroom for the rotated signal.

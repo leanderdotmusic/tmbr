@@ -28,6 +28,24 @@ bool CepstralEnvelope::prepare (IFft& fft)
 
 void CepstralEnvelope::analyse (const float* spectrum, int lifterLength, float* logMag, float* logEnv, int iterations) noexcept
 {
+    beginAnalysis (spectrum, lifterLength, logMag, logEnv);
+    for (int it = 0; it < iterations; ++it)
+        iterate (logMag, lifterLength, logEnv);
+}
+
+int CepstralEnvelope::clampLifter (int lifterLength) const noexcept
+{
+    const int m = n_ / 2;
+    int lifter = lifterLength;
+    if (lifter < 2)
+        lifter = 2;
+    if (lifter > m - 1)
+        lifter = m - 1;
+    return lifter;
+}
+
+void CepstralEnvelope::beginAnalysis (const float* spectrum, int lifterLength, float* logMag, float* logEnv) noexcept
+{
     const int m = n_ / 2;
 
     // Log magnitude, 0.5 * ln(power) = ln(|X|).
@@ -39,23 +57,18 @@ void CepstralEnvelope::analyse (const float* spectrum, int lifterLength, float* 
         logMag[k] = 0.5f * std::log (re * re + im * im + kPowerFloor);
     }
 
-    int lifter = lifterLength;
-    if (lifter < 2)
-        lifter = 2;
-    if (lifter > m - 1)
-        lifter = m - 1;
+    smooth (logMag, clampLifter (lifterLength), logEnv);
+}
 
-    smooth (logMag, lifter, logEnv);
-
+void CepstralEnvelope::iterate (const float* logMag, int lifterLength, float* logEnv) noexcept
+{
     // True envelope: wherever the spectrum pokes above the current envelope,
     // raise the target to the spectrum and smooth again. Valleys between
     // harmonics no longer drag the envelope down.
-    for (int it = 0; it < iterations; ++it)
-    {
-        for (int k = 0; k <= m; ++k)
-            target_[static_cast<size_t> (k)] = logMag[k] > logEnv[k] ? logMag[k] : logEnv[k];
-        smooth (target_.data(), lifter, logEnv);
-    }
+    const int m = n_ / 2;
+    for (int k = 0; k <= m; ++k)
+        target_[static_cast<size_t> (k)] = logMag[k] > logEnv[k] ? logMag[k] : logEnv[k];
+    smooth (target_.data(), clampLifter (lifterLength), logEnv);
 }
 
 void CepstralEnvelope::smooth (const float* in, int lifter, float* out) noexcept

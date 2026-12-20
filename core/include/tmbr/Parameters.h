@@ -3,16 +3,12 @@
 // scaling. The plugin maps its host parameters onto this table; the Daisy
 // build maps pots onto it. docs/PARAMETERS.md documents each entry.
 
+#include "tmbr/ParamTypes.h"
+
 namespace tmbr::core
 {
 
-// How a normalised control position (0..1, e.g. a knob or pot) maps to the value.
-enum class Scale
-{
-    Linear,
-    Logarithmic // equal knob travel = equal ratio (used for frequencies)
-};
-
+// Concept A (formant rotation).
 enum class ParamId
 {
     Rotate = 0,
@@ -25,16 +21,6 @@ enum class ParamId
     Count
 };
 
-struct ParamSpec
-{
-    const char* id;    // stable identifier, used for saved state and automation
-    const char* label; // short UI label (small capitals)
-    const char* unit;
-    float minValue;
-    float maxValue;
-    float defaultValue;
-    Scale scale;
-};
 
 // The six main parameters plus MIX. Order matches ParamId.
 // Ranges are explained in docs/PARAMETERS.md.
@@ -69,19 +55,6 @@ inline constexpr ParamSpec kParamSpecs[static_cast<int> (ParamId::Count)] = {
 
 inline constexpr const ParamSpec& spec (ParamId id) { return kParamSpecs[static_cast<int> (id)]; }
 
-// Listening taps ("Explain"). Compiled out on the Daisy (TMBR_ENABLE_EXPLAIN=0).
-enum class Tap
-{
-    Output = 0, // normal output (dry/wet mixed)
-    Wet,        // 100 % processed signal, ignores MIX
-    Delta,      // processed minus dry: only what the effect changes
-    EnvelopeIn, // input envelope, played on noise (what the analysis "sees")
-    EnvelopeOut,// rotated envelope, played on noise (the new timbre alone)
-    Fine,       // fine structure only: input with its envelope removed
-    Count
-};
-
-inline constexpr const char* kTapLabels[static_cast<int> (Tap::Count)] = { "OUT", "WET", "DELTA", "ENV IN", "ENV OUT", "FINE" };
 
 struct Params
 {
