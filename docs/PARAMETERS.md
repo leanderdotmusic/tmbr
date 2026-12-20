@@ -1,7 +1,102 @@
 # Parameter
 
-**Phase 1: keine Parameter.** Das Plugin ist ein neutraler Durchlauf.
+Stand: Phase 2 (v0.2.0). Die Bereiche stehen im Core in
+`core/include/tmbr/Parameters.h`. Das Plugin mappt sie nur auf
+Host-Parameter (IDs in Klammern). Diese IDs nie umbenennen, sonst passen
+gespeicherte Ableton-Sets und Automationen nicht mehr.
 
-Ab Phase 2 steht hier pro Parameter: Bereich, Einheit, Skalierung, Wirkung im
-Signalfluss, Klang und das zugehörige Daisy-Poti bzw. der Taster. Der Entwurf
-für Konzept C steht in [CONCEPTS.md](CONCEPTS.md).
+Alle Regler werden intern geglättet (Ringparameter 50 ms, MIX 20 ms) und sind
+in Ableton automatisierbar. Doppelklick setzt auf den Standardwert. Pfeiltasten
+ändern um 1 %, mit Shift um 0,1 %.
+
+## Hauptregler
+
+| Regler (ID) | Bereich | Standard | Einheit | Skalierung | Daisy |
+|---|---|---|---|---|---|
+| ROTATE (`rotate`) | −1 … +1 | 0 | Umdrehungen | linear | Poti 1 |
+| SPAN (`span`) | 1 … 8 | 6 | Oktaven | linear | Poti 2 |
+| FOLD (`fold`) | 0 … 100 | 0 | % | linear | Poti 3 |
+| DRIFT (`drift`) | 0 … 100 | 0 | % | linear | Poti 4 |
+| DETAIL (`detail`) | 0,5 … 8 | 2,5 | ms | linear | Poti 5 |
+| LOW (`low`) | 40 … 1000 | 100 | Hz | logarithmisch | Poti 6 |
+| MIX (`mix`) | 0 … 100 | 100 | % | linear | Poti 7 |
+
+### ROTATE
+Dreht die Hüllkurve (die Formanten) auf dem Ring. 0 heißt neutral. ±1 ist
+eine ganze Umdrehung und damit wieder neutral. 0,5 ist „von innen nach außen“.
+Wie viele Oktaven eine Drehung bedeutet, hängt von SPAN ab: ROTATE × SPAN.
+Bei SPAN 6 verschiebt ROTATE 0,1 also um 0,6 Oktaven. Positive Werte schieben
+die Formanten nach oben (heller, kleiner), negative nach unten.
+**Klang:** Kleine Werte ähneln einem Formant-Shift. Große Werte wickeln
+Zischlaute in den Bass und Bassresonanzen in die Höhen.
+
+### SPAN
+Umfang des Rings in Oktaven, nach oben ab LOW. Bei LOW 100 Hz und SPAN 6
+reicht er bis 6,4 kHz. Alles außerhalb bleibt unverändert.
+**Klang:** Großer Ring heißt weite, „große“ Bewegungen. Kleiner Ring heißt,
+eng begrenzte Region, die sich schnell und chaotisch umwickelt.
+
+### FOLD
+Verbiegt die Ringachse. Bis etwa 33 % wird sie nur gestaucht und gedehnt.
+Darüber faltet sie sich zurück, dann erscheinen manche Formanten doppelt und
+andere verschwinden.
+**Klang:** „Zwei Münder“, verwaschene oder verdoppelte Vokale.
+
+### DRIFT
+Lässt ROTATE chaotisch und langsam wandern (Lorenz-Attraktor). Mehr DRIFT
+heißt weiter (bis ±0,35 Umdrehungen) und schneller. Nach einem Reset und beim
+Offline-Export ist der Verlauf immer derselbe.
+**Klang:** Eine lebendige, nie ganz wiederholte Bewegung der Klangfarbe.
+
+### DETAIL
+Wie fein die Hüllkurve ist (Lifter-Länge). Sie erfasst Strukturen ab etwa
+1/DETAIL Breite: 2,5 ms ergibt etwa 400 Hz.
+- klein (0,5–1,5 ms): Nur die grobe Helligkeit wird gedreht. Sanft, aber ein
+  „Geist“ der Originalformanten bleibt.
+- mittel (2–4 ms): Einzelne Formanten drehen sauber.
+- groß (über der Periodendauer der Stimme, z. B. > 7 ms bei 140 Hz):
+  Obertöne werden mitgedreht. Das klingt metallisch und tonal. Als Extrem ist
+  das erlaubt, im Normalbetrieb ist es ein Fehlerbild.
+
+### LOW
+Unterkante des Rings. Logarithmischer Regler (gleicher Drehweg pro Oktave).
+**Klang:** LOW hoch (z. B. 300 Hz) lässt den Grundton und den Körper
+unangetastet, nur die Präsenz- und Zischregion rotiert.
+
+### MIX
+Trocken/nass. Der trockene Weg ist um die Latenz verzögert, darum gibt es
+keinen Kammfilter. 0 % ist bitgenau das (verzögerte) Original.
+
+## Schalter
+
+| Schalter (ID) | Werte | Standard | Daisy |
+|---|---|---|---|
+| ON/BYPASS (`bypass`) | an/aus | an (nicht umgangen) | Taster 1 |
+| LIMITER (`limiter`) | an/aus | an | Taster 2 (lang drücken) [Vorschlag] |
+| LISTEN (`tap`) | OUT, WET, DELTA, ENV IN, ENV OUT, FINE | OUT | entfällt |
+
+- **Bypass** ist der Host-Bypass. Die Latenz bleibt gleich, und das
+  Umschalten blendet über 20 ms über, damit es nicht klickt.
+- **LIMITER**: weicher Sicherheitsbegrenzer ab etwa −2 dBFS, nie über 0 dBFS.
+  Der Punkt daneben leuchtet orange, wenn er eingreift.
+- **LISTEN** (im Explain-Bereich): Abhörpunkte zur Analyse, siehe
+  [DSP_NOTES.md](DSP_NOTES.md#abhörpunkte-explain-taps). Nicht automatisierbar,
+  wird aber im Projekt gespeichert. Auf der Daisy fällt er weg.
+
+## Presets
+
+| Preset | ROTATE | SPAN | FOLD | DRIFT | DETAIL | LOW |
+|---|---|---|---|---|---|---|
+| Init (neutral) | 0 | 6 | 0 | 0 | 2,5 | 100 |
+| Small Turn | 0,08 | 6 | 0 | 0 | 2,5 | 100 |
+| Inside Out | 0,5 | 6 | 0 | 0 | 2,5 | 100 |
+| Sibilant Bass | 0,12 | 7 | 0 | 0 | 2,5 | 60 |
+| Two Mouths | 0,05 | 6 | 55 | 0 | 3 | 100 |
+| Slow Drift | 0,1 | 6 | 0 | 35 | 2,5 | 100 |
+| Tight Ring | 0,3 | 2 | 0 | 0 | 3 | 300 |
+| Cymbal Thump | 0,4 | 7 | 0 | 0 | 2 | 50 |
+| EXTREME Shattered Ring | 0,37 | 1,5 | 100 | 100 | 6 | 400 |
+| EXTREME Harmonic Spin | 0,25 | 5 | 0 | 20 | 8 | 150 |
+
+MIX ist überall 100 %. Was man pro Preset hören soll, steht in
+[LISTENING_GUIDE.md](LISTENING_GUIDE.md).

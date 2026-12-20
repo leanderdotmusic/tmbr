@@ -77,6 +77,8 @@ Dokumentation ist auf Deutsch, Code und Kommentare auf Englisch.
 | Zweck | Befehl |
 |---|---|
 | Core-Tests (beliebiges OS, ohne JUCE) | `cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only` |
+| Offline-Render (Testsignal → WAV) | `build/core-only/tools/tmbr_render <signal> <prefix> key=value…` (ohne Argumente: Hilfe) |
+| CPU-Benchmark | `build/core-only/tools/tmbr_bench` |
 | Release bauen + installieren (macOS) | `scripts/build_and_install.sh` |
 | Signieren | `scripts/sign.sh build/release/plugin/tmbr_artefacts/Release` |
 | Validieren | `scripts/validate.sh <artefacts> <logdir> <pluginval>` |

@@ -2,6 +2,72 @@
 
 Format: Was wurde entschieden, was wurde verworfen, warum. Neueste oben.
 
+## Phase 2
+
+### D-016 Konzept A „Formant-Rotation“
+- **Gewählt** von dir nach Phase 1. Die Hüllkurve wird auf einem
+  logarithmischen Frequenzring gedreht, die Tonhöhe bleibt.
+- **Verworfen** (vorerst): B und C aus [CONCEPTS.md](CONCEPTS.md).
+- D-000 ist damit erledigt.
+
+### D-015 Eigene Radix-2-FFT statt pffft/JUCE
+- Klein, ohne Abhängigkeit, im CMSIS-Packformat. Damit ist der Tausch gegen
+  `arm_rfft_fast_f32` auf der Daisy ein reiner Austausch hinter `IFft`.
+- Preis: langsamer als pffft oder vDSP. Bei etwa 1,5 % CPU pro Kanal
+  [gemessen, Container] lohnt sich die Optimierung jetzt nicht. Wird bei
+  Bedarf nachgeholt.
+
+### D-014 Fenster 43 ms, Latenz N Samples
+- N = 2048 bei 48 kHz, mit der Samplerate skaliert. Kleiner (z. B. 1024)
+  würde Vor-Echo und Latenz halbieren, aber die Hüllkurve im Bass zu grob
+  machen (Bins 47 Hz statt 23 Hz). Größer würde Transienten stärker
+  verschmieren.
+- **Nachfrage:** Wenn die Latenz live stört, ist ein „Low Latency“-Modus mit
+  N/2 möglich (Phase 3).
+
+### D-013 True Envelope (4 Iterationen) und Gain-Lifter (0,8 × DETAIL)
+- Gegen Vibrato-Flattern und Vor-Echo. Messwerte stehen in
+  [DSP_NOTES.md](DSP_NOTES.md). Der Preis ist etwa dreifache CPU gegenüber
+  einfachem Cepstrum (0,5 % → 1,5 % pro Kanal) [gemessen].
+- Weitere Werte (2/8 Iterationen, zeitliche Hüllkurvenglättung) wurden
+  ausprobiert. Die Optionen bleiben in der Engine (`setAnalysisOptions`) und
+  im Render-Tool (`te=`, `envms=`, `glift=`), sind aber nicht im UI.
+
+### D-012 Automatischer Pegelangleich (±12 dB, 100 ms)
+- Damit der A/B-Vergleich ehrlich ist und Rotation nicht einfach „lauter“
+  bedeutet. Fest eingebaut, kein Regler (Reglerlimit 6 + Mix).
+
+### D-011 Gain-Grenzen +24 / −36 dB pro Band
+- Verhindert, dass leere Bänder (Rauschen) extrem verstärkt werden, lässt
+  aber deutliche Umfärbungen zu. Asymmetrisch, weil Absenken harmloser ist als
+  Anheben.
+
+### D-010 Limiter: zustandsloses tanh-Soft-Clipping
+- Keine Latenz, kein Pumpen, deterministisch. Verzerrt hörbar, *wenn* er
+  greift. Darum ist er sichtbar (Punkt) und abschaltbar. Er ist ein
+  Sicherheitsnetz, kein Mastering-Limiter.
+
+### D-009 Abhörpunkte als Auswahl statt einzelner Schalter
+- Ein Wahlparameter `tap` (nicht automatisierbar), im Explain-Bereich. Die
+  Hüllkurven-Taps klingen als gefärbtes Rauschen, weil man eine Hüllkurve
+  sonst nicht hören kann. Mit `TMBR_ENABLE_EXPLAIN=0` fällt alles weg (Daisy).
+
+### D-008 Stereo in Phase 2 = Dual-Mono
+- Zwei unabhängige Engines mit gleichen Parametern. Linked und Mid-Side
+  kommen in Phase 3 (Nachfrage, welcher Standard).
+
+### Kleinigkeiten (Phase 2)
+- UI-Größe 720 × 456 px, mit offenem Explain-Bereich 720 × 544 px (8-px-Raster).
+- Tooltips auf Deutsch, Beschriftungen englisch (D-001).
+- Presets = Host-Programme (in Ableton auch über das Preset-Menü des Geräts).
+- Zustand als XML mit `formatVersion 2`. Phase-1-Zustände (ohne Parameter)
+  werden ignoriert.
+- Ein Mausklick hinterlässt keinen Fokusrahmen. Den gibt es nur bei
+  Tastaturbedienung (Tab).
+- Testsignale: Peterson-Barney-Vokale über Klatt-Resonatoren, dazu ein exakt
+  geformtes Rausch-Testsignal (`shapedNoise`), um Verschiebungen messen zu
+  können.
+
 ## Phase 1
 
 ### D-007 Build in der Cloud statt auf deinem Mac
@@ -73,5 +139,5 @@ erkennt Plugins in gespeicherten Sets an diesen Codes.
 ## Phase 0
 
 ### D-000 Konzeptwahl
-Offen, siehe [CONCEPTS.md](CONCEPTS.md). Meine Empfehlung ist C
-(Formant-Medium) mit TILT.
+Entschieden in Phase 2: Konzept A (siehe D-016). Meine ursprüngliche
+Empfehlung war C (Formant-Medium) mit TILT.

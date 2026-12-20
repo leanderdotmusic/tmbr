@@ -7,9 +7,11 @@ gedacht und wird absichtlich auch auf alles andere losgelassen.
 Plattformen: macOS (VST3, AU, Standalone, Universal Binary) für Ableton Live.
 Später folgt eine abgespeckte Mono-Version für den Daisy Seed.
 
-**Stand: Phase 1 (Skeleton).** Das Plugin lädt und reicht das Signal neutral
-durch. Der Klang-Algorithmus kommt in Phase 2. Die Konzepte stehen in
-[docs/CONCEPTS.md](docs/CONCEPTS.md).
+**Stand: Phase 2 (erster Klang, v0.2.0).** Konzept A „Formant-Rotation“:
+Der Klangumriss (die Formanten) wird auf einem Frequenzring gedreht. Was oben
+hinausläuft, kommt unten wieder herein, die Tonhöhe bleibt. Sechs Regler plus
+Mix, zehn Presets, Live-Grafik der Hüllkurve, Abhörpunkte. Stereo ist vorerst
+Dual-Mono. Wie es funktioniert: [docs/DSP_NOTES.md](docs/DSP_NOTES.md).
 
 ---
 
@@ -70,6 +72,8 @@ laufen, signiert ad-hoc und installiert in deine Plugin-Ordner.
 | Zweck | Befehl |
 |---|---|
 | Nur Core-Tests (ohne JUCE, schnell) | `cmake --preset core-only && cmake --build --preset core-only && ctest --preset core-only` |
+| Offline-Render (z. B. Stimme, halbe Drehung) | `build/core-only/tools/tmbr_render voice out rotate=0.5` |
+| CPU-Messung | `build/core-only/tools/tmbr_bench` |
 | Debug-Build | `cmake --preset debug && cmake --build --preset debug` |
 | Validieren | `scripts/validate.sh build/release/plugin/tmbr_artefacts/Release build/validation /pfad/zu/pluginval` |
 
@@ -84,6 +88,7 @@ In VS Code: Ordner öffnen, empfohlene Erweiterungen installieren
 core/      reine DSP-Bibliothek (C++17, ohne JUCE) – läuft später auch auf der Daisy
 plugin/    JUCE-Plugin: Stereo, UI, Zustand
 tests/     Unit-Tests und Testsignal-Generatoren
+tools/     tmbr_render (Testsignal rein, WAV raus) und tmbr_bench (CPU-Messung)
 scripts/   Build, Signieren, Validieren, Paketieren, Installieren
 docs/      Dokumentation (siehe unten)
 ```
@@ -96,8 +101,8 @@ docs/      Dokumentation (siehe unten)
 | [VALIDATION.md](docs/VALIDATION.md) | Ergebnisse von auval, pluginval und den Tests |
 | [ABLETON_SETUP.md](docs/ABLETON_SETUP.md) | Installation, Rescan, Cache |
 | [LISTENING_GUIDE.md](docs/LISTENING_GUIDE.md) | was du pro Phase anhörst |
-| [PARAMETERS.md](docs/PARAMETERS.md) | Parameter (ab Phase 2) |
-| [DSP_NOTES.md](docs/DSP_NOTES.md) | Mathematik pro Modul (ab Phase 2) |
+| [PARAMETERS.md](docs/PARAMETERS.md) | Regler, Bereiche, Presets, Daisy-Belegung |
+| [DSP_NOTES.md](docs/DSP_NOTES.md) | Mathematik pro Modul, Messwerte, Artefakte |
 | [GLOSSARY.md](docs/GLOSSARY.md) | Fachbegriffe |
 
 ## Lizenz
